@@ -1,4 +1,4 @@
-"""Daily, opening-only execution for a single long-only research stream."""
+"""Daily execution for a single long-only research stream."""
 
 from collections import deque
 from dataclasses import dataclass
@@ -118,6 +118,12 @@ class SkipReason(StrEnum):
     OPEN_BELOW_FLOOR = "open_below_entry_floor"
     SLIPPED_ABOVE_CAP = "slipped_price_above_entry_cap"
     REWARD_TO_RISK = "insufficient_reward_to_risk"
+    LIMIT_NO_PRICE_ROOM = "limit_has_no_in_band_trade_through_room"
+    LIMIT_OPEN_BELOW_FLOOR = "limit_canceled_at_open_below_floor"
+    LIMIT_OPEN_THROUGH_STOP = "limit_canceled_at_open_through_stop"
+    LIMIT_UNTOUCHED = "limit_not_reached_by_session_end"
+    LIMIT_NO_CLEARANCE = "limit_reached_without_clear_trade_through"
+    LIMIT_INTRADAY_EXCLUDED = "intraday_trade_through_excluded_by_sensitivity"
 
 
 class ExitReason(StrEnum):
@@ -140,6 +146,25 @@ class EntryDecision:
     modeled_price: Decimal | None = None
     average_volume: Decimal | None = None
     reward_to_risk: Decimal | None = None
+
+
+class IntradayLimit(StrEnum):
+    TRADE_THROUGH = "trade_through"
+    EXCLUDE = "exclude"
+    STRESS_STOP = "stress_stop"
+
+
+@dataclass(frozen=True)
+class LimitOrderPolicy:
+    intraday: IntradayLimit = IntradayLimit.TRADE_THROUGH
+
+
+@dataclass(frozen=True)
+class LimitEntryDecision(EntryDecision):
+    limit_price: Decimal | None = None
+    reference_price: Decimal | None = None
+    fill_timing: str | None = None
+    ambiguities: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -204,6 +229,13 @@ class ExecutionReport:
     unresolved_exit: UnresolvedExit | None = None
 
 
+def _entry_volume(completed_volumes, policy) -> tuple[Decimal | None, SkipReason | None]:
+    if len(completed_volumes) != LIQUIDITY_SESSIONS or None in completed_volumes:
+        return None, SkipReason.INCOMPLETE_LIQUIDITY
+    average = sum(volume for volume in completed_volumes if volume is not None) / LIQUIDITY_SESSIONS
+    return average, SkipReason.LOW_LIQUIDITY if average <= policy.min_average_volume else None
+
+
 def _entry_decision(
     plan: EntryPlan, session: date, opens_at: datetime, opening_price: Decimal | None,
     completed_volumes: deque[Decimal | None], policy: ExecutionPolicy,
@@ -213,27 +245,88 @@ def _entry_decision(
     levels = plan.levels
     if opening_price is None:
         reason = SkipReason.NO_OPENING_BAR
-    elif len(completed_volumes) != LIQUIDITY_SESSIONS or None in completed_volumes:
-        reason = SkipReason.INCOMPLETE_LIQUIDITY
     else:
-        average = sum(volume for volume in completed_volumes if volume is not None) / LIQUIDITY_SESSIONS
-        context["average_volume"] = average
-        if average <= policy.min_average_volume:
-            reason = SkipReason.LOW_LIQUIDITY
-        elif opening_price > levels.entry_high:
-            reason = SkipReason.OPEN_ABOVE_CAP
-        elif opening_price < levels.entry_low:
-            reason = SkipReason.OPEN_BELOW_FLOOR
-        else:
-            price = opening_price * (1 + policy.slippage_bps / BASIS_POINTS)
-            context["modeled_price"] = price
-            if price > levels.entry_high:
-                reason = SkipReason.SLIPPED_ABOVE_CAP
+        average, reason = _entry_volume(completed_volumes, policy)
+        if reason is None:
+            if opening_price > levels.entry_high:
+                reason = SkipReason.OPEN_ABOVE_CAP
+            elif opening_price < levels.entry_low:
+                reason = SkipReason.OPEN_BELOW_FLOOR
             else:
-                ratio = (levels.target - price) / (price - levels.stop)
-                context["reward_to_risk"] = ratio
-                reason = SkipReason.REWARD_TO_RISK if ratio < policy.min_reward_to_risk else None
+                price = opening_price * (1 + policy.slippage_bps / BASIS_POINTS)
+                context["modeled_price"] = price
+                if price > levels.entry_high:
+                    reason = SkipReason.SLIPPED_ABOVE_CAP
+                else:
+                    ratio = (levels.target - price) / (price - levels.stop)
+                    context["reward_to_risk"] = ratio
+                    reason = SkipReason.REWARD_TO_RISK if ratio < policy.min_reward_to_risk else None
+        context["average_volume"] = average
     return EntryDecision(plan, session, opens_at, reason, **context)
+
+
+def _limit_terms(plan: EntryPlan, policy: ExecutionPolicy) -> tuple[Decimal | None, SkipReason | None]:
+    levels = plan.levels
+    ratio = policy.min_reward_to_risk
+    ceiling = (levels.target + ratio * levels.stop) / (1 + ratio)
+    limit = min(levels.entry_high, ceiling)
+    if limit < levels.entry_low:
+        return None, SkipReason.REWARD_TO_RISK
+    if (levels.target - limit) / (limit - levels.stop) < ratio:
+        limit = limit.next_minus()
+    if limit < levels.entry_low:
+        return None, SkipReason.REWARD_TO_RISK
+    if levels.entry_low * (1 + policy.slippage_bps / BASIS_POINTS) >= limit:
+        return limit, SkipReason.LIMIT_NO_PRICE_ROOM
+    return limit, None
+
+
+def _limit_decision(
+    plan: EntryPlan, session: date, opens_at: datetime, closes_at: datetime, bar: DailyBar | None,
+    volumes, policy: ExecutionPolicy, limit: Decimal, limit_policy: LimitOrderPolicy,
+) -> LimitEntryDecision:
+    context = {"limit_price": limit, "opening_price": bar.open if bar else None}
+    if bar is None:
+        return LimitEntryDecision(plan, session, opens_at, SkipReason.NO_OPENING_BAR, **context)
+    if bar.open <= plan.levels.stop:
+        return LimitEntryDecision(plan, session, opens_at, SkipReason.LIMIT_OPEN_THROUGH_STOP, **context)
+    if bar.open < plan.levels.entry_low:
+        return LimitEntryDecision(plan, session, opens_at, SkipReason.LIMIT_OPEN_BELOW_FLOOR, **context)
+    average, reason = _entry_volume(volumes, policy)
+    context["average_volume"] = average
+    if reason is not None:
+        return LimitEntryDecision(plan, session, opens_at, reason, **context)
+
+    factor = 1 + policy.slippage_bps / BASIS_POINTS
+    slipped_open = bar.open * factor
+    if slipped_open < limit:
+        timing, known_at, price, reference = "opening", opens_at, slipped_open, bar.open
+    else:
+        if bar.low > limit:
+            reason = SkipReason.LIMIT_UNTOUCHED
+        elif bar.low * factor >= limit:
+            reason = SkipReason.LIMIT_NO_CLEARANCE
+        elif limit_policy.intraday is IntradayLimit.EXCLUDE:
+            reason = SkipReason.LIMIT_INTRADAY_EXCLUDED
+        if reason is not None:
+            return LimitEntryDecision(plan, session, closes_at, reason, **context)
+        timing, known_at, price, reference = "intraday", closes_at, limit, limit / factor
+
+    levels = plan.levels
+    ratio = (levels.target - price) / (price - levels.stop)
+    if ratio < policy.min_reward_to_risk:
+        return LimitEntryDecision(plan, session, known_at, SkipReason.REWARD_TO_RISK, reward_to_risk=ratio, **context)
+    ambiguities = []
+    if timing == "intraday":
+        ambiguities.append("intraday_queue_and_timing_unobserved")
+        if bar.low <= levels.stop:
+            ambiguities.append("entry_stop_sequence_unobserved")
+        if bar.high >= levels.target:
+            ambiguities.append("entry_target_sequence_unobserved")
+    return LimitEntryDecision(
+        plan, session, known_at, None, modeled_price=price, reward_to_risk=ratio, reference_price=reference,
+        fill_timing=timing, ambiguities=tuple(ambiguities), **context,
+    )
 
 
 def _opening_exit(
@@ -265,9 +358,12 @@ def _completed_bar_exit(position: Position, bar: DailyBar) -> tuple[ExitReason, 
 def run_execution(
     bars: Iterable[DailyBar], plans: Iterable[EntryPlan], *,
     policy: ExecutionPolicy = ExecutionPolicy(), through: date | None = None,
+    limit_order: LimitOrderPolicy | None = None,
 ) -> ExecutionReport:
     """Process one symbol on XNYS. A missing bar never supplies a fill.
 
+    The default is opening-only. An optional conditional limit rests for the
+    scheduled entry session and records an intraday decision at the close.
     The simulation ends at the close on or before `through` (the last supplied
     session by default). Open positions and timely plans remain open or pending
     in the report when the input ends.
@@ -322,7 +418,13 @@ def run_execution(
             elif pending is not None:
                 reason = SkipReason.ENTRY_PENDING
             else:
-                pending = (plan, due)
+                limit = None
+                if limit_order is not None:
+                    limit, reason = _limit_terms(plan, policy)
+                    if reason is not None:
+                        decisions.append(LimitEntryDecision(plan, due, plan.known_at, reason, limit_price=limit))
+                        continue
+                pending = (plan, due, limit)
                 continue
             decisions.append(EntryDecision(plan, due, plan.known_at, reason))
 
@@ -345,6 +447,7 @@ def run_execution(
         opens_at = calendar.session_open(label).to_pydatetime()
         closes_at = calendar.session_close(label).to_pydatetime()
         bar = prices.get(session)
+        entered_intraday = False
         receive_plans(opens_at)
         if bar is not None and position is not None:
             execution = _opening_exit(position, session, bar.open, invalidated)
@@ -352,16 +455,28 @@ def run_execution(
                 close_position(execution, session, opens_at)
 
         if pending is not None and pending[1] == session:
-            plan, _ = pending
+            plan, _, limit = pending
             pending = None
-            decision = _entry_decision(plan, session, opens_at, bar.open if bar else None, volumes, policy)
+            if limit_order is None:
+                decision = _entry_decision(plan, session, opens_at, bar.open if bar else None, volumes, policy)
+                reference_price = decision.opening_price
+            else:
+                decision = _limit_decision(plan, session, opens_at, closes_at, bar, volumes, policy, limit, limit_order)
+                reference_price = decision.reference_price
+                entered_intraday = decision.fill_timing == "intraday"
             decisions.append(decision)
             if decision.skip_reason is None:
                 time_exit = calendar.session_offset(label, policy.holding_sessions - 1).date()
-                position = Position(decision, fill(session, opens_at, decision.modeled_price, decision.opening_price), time_exit)
+                position = Position(decision, fill(session, decision.known_at, decision.modeled_price, reference_price), time_exit)
 
         if bar is not None and position is not None:
             execution = _completed_bar_exit(position, bar)
+            if entered_intraday and execution is not None:
+                reason, reference_price = execution
+                if reason is ExitReason.TARGET:
+                    execution = None
+                elif limit_order.intraday is IntradayLimit.STRESS_STOP:
+                    execution = (reason, bar.low)
             if execution:
                 close_position(execution, session, closes_at)
             else:

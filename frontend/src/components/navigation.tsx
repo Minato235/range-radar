@@ -16,7 +16,7 @@ export function Navigation({ page, members, theme, setTheme, dark, symbol }: {
 }) {
   return <header className="app-header">
     <div className="header-top">
-      <a className="brand" href={routeTo("scanner")} aria-label="Range Radar scanner"><span><Radar size={24} strokeWidth={1.7} /></span>Range Radar</a>
+      <a className="brand" href={routeTo("scanner")} aria-label="Range Radar scanner"><span><Radar size={24} color="#10b981" strokeWidth={1.7} aria-hidden="true" /></span>Range Radar</a>
       <div className="header-actions">
         <GlobalSearch members={members} />
         <DropdownMenu>

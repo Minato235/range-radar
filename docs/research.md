@@ -128,6 +128,21 @@ Run from the project root against the existing snapshot and approved baseline le
 
 The report includes both funnels, pre-entry and execution rejections, per-symbol results, baseline and higher-cost configurations, and the comparison of all three strategies. The limited sample of continuing listings and reliance on daily OHLC make these exploratory training results.
 
+## Phase 3.3D alternative entry execution
+
+The [one-session limit policy](methodology.md#one-session-limit-order-experiment) is an exploratory execution comparison on the saved 2016–2020 training snapshot. It consumes the approved eligible plans from all three strategy ledgers and verifies the opening-only decisions, fills, exits and metrics against those ledgers. Formation windows, holding caps, strategy thresholds, point-in-time signal constraints, and the baseline 5 bps slippage and zero commission assumptions apply to both policy runs. Validation and the final holdout remain reserved.
+
+Across ten stocks, support bounce moved from 68 to 93 distinct entries, direct breakout from one to two, and breakout retest from zero to six. The additional direct breakout lost money. Every retest configuration with modeled fills had negative dollar expectancy. Excluding unverified intraday fills returned the original distinct entry and fill counts for all three strategies. The 40-session support bounce also showed worse expectancy when intraday entry-day protective exits were priced at the daily low. The model can screen for candidate execution opportunities. Daily bars cannot verify order priority, auction access, or the intraday path needed to validate the modeled gains.
+
+Run from the project root against the same saved snapshot and approved ledgers.
+
+```sh
+.venv/bin/python -B -m research.limit_order_study --manifest research/.cache/yahoo_support_bounce_2016_2020/manifest.json --support-bounce artifacts/support-bounce-real-ledger.json --direct-breakout artifacts/direct-breakout-ledger.json --breakout-retest artifacts/breakout-retest-ledger.json --output artifacts/limit-order-ledger.json
+.venv/bin/python -B research/report_limit_orders.py artifacts/limit-order-ledger.json
+```
+
+The generated report includes all strategy, lookback, horizon, and policy comparisons. The CSVs contain the execution metrics, distinct entries, and opportunities paired with their opening-only skip reasons. SPY stays separate from the ten-stock trade statistics. The daily-low adverse range is a bar-based envelope. It can include price movement before an intraday entry or after a same-day exit.
+
 ## Trading education and papers
 
 - [Charles Schwab, Use Support and Resistance to Read Stock Charts](https://www.schwab.com/learn/story/use-support-and-resistance-to-read-stock-charts) introduces support and resistance with stock chart examples.
