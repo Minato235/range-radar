@@ -11,6 +11,7 @@ import exchange_calendars as xcals
 
 
 LIQUIDITY_SESSIONS = 20
+HOLDING_CAPS = (3, 5, 7, 10, 15, 21)
 BASIS_POINTS = Decimal(10_000)
 
 
@@ -90,10 +91,11 @@ class ExecutionPolicy:
     commission_bps: Decimal = Decimal(0)
     commission_per_fill: Decimal = Decimal(0)
     shares: int = 1
+    strict_time_cap: bool = False
 
     def __post_init__(self):
-        if type(self.holding_sessions) is not int or self.holding_sessions not in (3, 5, 7):
-            raise ValueError("The holding period must be 3, 5, or 7 sessions.")
+        if type(self.holding_sessions) is not int or self.holding_sessions not in HOLDING_CAPS:
+            raise ValueError(f"The holding period must be one of {HOLDING_CAPS} sessions.")
         if type(self.shares) is not int or self.shares <= 0:
             raise ValueError("Trade size must be a positive whole number of shares.")
         amounts = (
@@ -108,6 +110,7 @@ class SkipReason(StrEnum):
     LATE_PLAN = "plan_unavailable_before_open"
     POSITION_OPEN = "position_already_open"
     ENTRY_PENDING = "entry_already_pending"
+    UNRESOLVED_POSITION = "prior_position_unresolved_at_cap"
     NO_OPENING_BAR = "no_opening_bar"
     INCOMPLETE_LIQUIDITY = "incomplete_liquidity_history"
     LOW_LIQUIDITY = "insufficient_liquidity"
@@ -180,11 +183,20 @@ class Trade:
 
 
 @dataclass(frozen=True)
+class UnresolvedExit:
+    position: Position
+    session: date
+    known_at: datetime
+    reason: str = "exit_price_unavailable_at_holding_cap"
+
+
+@dataclass(frozen=True)
 class ExecutionReport:
     decisions: tuple[EntryDecision, ...]
     trades: tuple[Trade, ...]
     open_position: Position | None
     pending_plan: EntryPlan | None
+    unresolved_exit: UnresolvedExit | None = None
 
 
 def _entry_decision(
@@ -289,6 +301,7 @@ def run_execution(
     volumes: deque[Decimal | None] = deque(maxlen=LIQUIDITY_SESSIONS)
     pending = None
     position = None
+    unresolved = None
     invalidated = False
 
     def receive_plans(now: datetime) -> None:
@@ -297,6 +310,8 @@ def run_execution(
             plan, due, opens_at = queue.popleft()
             if plan.known_at >= opens_at:
                 reason = SkipReason.LATE_PLAN
+            elif unresolved is not None:
+                reason = SkipReason.UNRESOLVED_POSITION
             elif position is not None:
                 reason = SkipReason.POSITION_OPEN
             elif pending is not None:
@@ -345,8 +360,11 @@ def run_execution(
                 close_position(execution, session, closes_at)
             else:
                 invalidated = bar.close < position.levels.invalidation
+        elif position is not None and policy.strict_time_cap and session == position.time_exit_session:
+            unresolved = UnresolvedExit(position, session, closes_at)
+            position = None
 
         volumes.append(bar.volume if bar else None)
         receive_plans(closes_at)
 
-    return ExecutionReport(tuple(decisions), tuple(trades), position, pending[0] if pending else None)
+    return ExecutionReport(tuple(decisions), tuple(trades), position, pending[0] if pending else None, unresolved)

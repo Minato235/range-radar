@@ -16,6 +16,7 @@ Range Radar runs locally as a React dashboard with a Streamlit fallback. A scan 
 | [trade_setups.py](../trade_setups.py) and [setup_ui.py](../setup_ui.py) | Selected-symbol daily replay, chart layers and setup controls. Replay consumes the chart's existing validated history. |
 | [trade_simulator.py](../trade_simulator.py) | Whole-share long scenario arithmetic and input checks. |
 | [backtest_execution.py](../backtest_execution.py) | Isolated Phase 3.2A execution model for supplied observations, opening eligibility, fills, and exits. |
+| [support_bounce.py](../support_bounce.py) | Training-only support bounce adapter, per-symbol coverage and exploratory JSON ledgers. |
 | [knowledge_base.py](../knowledge_base.py) | Framework-independent reading and indexing of the Markdown reference. |
 | [knowledge_ui.py](../knowledge_ui.py) | Streamlit Learn view, metric help popovers and status legend. |
 

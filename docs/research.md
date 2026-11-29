@@ -16,7 +16,7 @@ A dense cluster of touches may be sensitive to the chosen lookback, pivot spacin
 
 ## Fixed-horizon backtesting protocol
 
-Test three separate long-only strategies: a range-bound support bounce, a confirmed resistance breakout, and a breakout retest. Evaluate fixed holding caps of **3, 5, 7, 10, 15 and 21 XNYS trading sessions** for each. Twenty-one sessions is approximately one month. The modeled fill session is day one. Stop-loss, target, invalidation, and position-risk rules apply at every horizon, including on entry day. Hold lengths are maximums. They never authorize widening a stop, increasing planned risk, or retaining a losing position after an exit trigger or time cap. Gaps or an unavailable market can still delay execution or increase the realized loss. The [current execution foundation](methodology.md#historical-execution-foundation) supports 3, 5 and 7 sessions. The three longer caps are future experiments.
+Test three separate long-only strategies: a range-bound support bounce, a confirmed resistance breakout, and a breakout retest. Evaluate fixed holding caps of **3, 5, 7, 10, 15 and 21 XNYS trading sessions** for each. Twenty-one sessions is approximately one month. The modeled fill session is day one. Stop-loss, target, invalidation, and position-risk rules apply at every horizon, including on entry day. Hold lengths are maximums. They never authorize widening a stop, increasing planned risk, or retaining a losing position after an exit trigger or time cap. Gaps or an unavailable market can still delay execution or increase the realized loss. The [Phase 3.3A study](research.md#phase-3-3a-support-bounce-study) supports all six caps for the support bounce. The other two strategies remain proposed.
 
 Preserve the scanner and visual replay at legacy baseline `e89d0af`. Compare 40- and 60-session formations under identical eligibility and execution on training and validation data. Freeze one main lookback per strategy before opening the test results. Use the same fill model, risk constraints and baseline costs for all six horizons. Keep the three strategies' portfolios separate, with identical initial capital and deterministic cash allocation. The strategy selection log records every window, cost, threshold and horizon evaluated.
 
@@ -51,6 +51,28 @@ The pilot establishes usable sample windows for continuing listings and concrete
 ### Gate for a full historical dataset
 
 Build a separate research manifest with security identifiers, dated ticker and venue alias intervals, point-in-time membership and its published/effective timestamps, trading status, vendor and retrieval date, adjustment mode, and corporate-action or delisting evidence. Compare expected tradable member-sessions with valid rows and track whether a held position can be valued through its actual exit, including all 21 scheduled sessions when applicable. Track excluded and unresolved cases by year and by exit cause. A missing or non-tradable row cannot create a price or fill; an unresolved delisting is neither a carry-forward fill nor an assumed zero recovery. Only report confirmatory universe-wide results after independent coverage and data-use checks. If end-of-life gaps remain, publish the missing coverage and sensitivity bounds as exploratory research.
+
+## Phase 3.3A support bounce study
+
+This training-only study uses the legacy range detector, support-integrity review and non-breakout trade-plan rules. The 40- and 60-session runs differ only in formation length. Each needs a contiguous window of observed trading sessions, scores only through the current completed candle, and inherits legacy pivot confirmation, quality, liquidity and reward-to-risk. Compare an entry close against the legacy support entry band. A close within the top 10% of the prior range width below its resistance ceiling is a resistance-proximity observation. A close below the prior qualified support floor is a breakdown observation and activates the existing support-integrity review. Time stamps use the scheduled XNYS close as the publication proxy for completed daily bars. The study reserves the final 30 sessions of the training partition from new signals.
+
+The runner records candidates and diagnostic observations once per formation length. It then evaluates the six caps independently for that security. Entry decisions include skip reasons and gross reward-to-risk at the modeled fill. Trades record the frozen plan, both fills, costs, elapsed XNYS sessions, exit reason, and gross and net P/L. An exit price missing at the cap leaves the trade unresolved at that session and blocks later entries for that run. A closed trade with an unobserved session during its hold remains visible in the ledger and is excluded from the performance metrics because an earlier protective exit cannot be ruled out.
+
+Win rate counts positive net P/L among scored closes. Net expectancy is mean net P/L per scored close. Realized R divides net P/L by the original fill-to-stop dollar risk for the position. Profit factor divides positive net P/L by the absolute negative net P/L and is undefined when there are no scored losses. Signal-to-fill conversion divides accepted opening fills by the eligible signal count, including pending signals in the denominator. An empty denominator yields an undefined metric. Each symbol and configuration has its own results, with no shared capital model. These estimates use reported daily prices on a consistent price basis and price-based P/L, without an action settlement ledger. Split and dividend handling, archived market membership, and delisting recovery would need verification for a larger study.
+
+### Reproduce the pilot and example ledgers
+
+The Phase 3.2B pilot retained its event findings; the queried bar windows were temporary. Only two short AAPL windows were from 2016–2020, with five and three sessions respectively. The live-cache inventory at Phase 3.3A start showed 30,157 bars across 503 symbols, all between September 3 and November 27, 2026. The six pilot securities have zero retained training bars. TWTR and FRC remain in the inventory, and SPY remains listed as a benchmark reference. No 2023–2025 prices or performance enter this run. The pilot ledger lists coverage and undefined performance for every requested configuration, so it provides no evidence of an edge.
+
+Run from the project root using the existing Python environment:
+
+```sh
+mkdir -p artifacts
+.venv/bin/python -B -m support_bounce --manifest research/pilot_training.json --output artifacts/support-bounce-pilot.json
+PYTHONPATH=tests .venv/bin/python -B -c 'from pathlib import Path; from support_bounce import write_study; from test_support_bounce import synthetic_backtest; write_study({"status": "exploratory", "dataset": "synthetic acceptance fixture", "symbols": [synthetic_backtest()]}, Path("artifacts/support-bounce-synthetic.json"))'
+```
+
+A future local manifest can reference a `bars_csv` for each security with ascending, unique XNYS dates and columns `session,open,high,low,close,volume`. The CLI accepts only a 2016–2020 evaluation interval and parses price values only for dates inside it. Reported fees are configurable with `--commission-bps`, `--commission-per-fill`, and `--slippage-bps`. The ledger fingerprints the normalized training input. Synthetic examples exercise mechanics and represent fictional prices.
 
 ## Trading education and papers
 

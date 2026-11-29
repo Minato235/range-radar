@@ -1,0 +1,42 @@
+{
+  "dataset": "Phase 3.2B pilot inventory. Source windows were temporary and no training OHLCV was retained.",
+  "start": "2016-01-01",
+  "end": "2020-12-31",
+  "securities": [
+    {
+      "symbol": "AAPL",
+      "coverage_note": "The pilot saw five sessions around the August 2020 split and three around the November 2020 dividend. The temporary bars were not retained. Both windows were shorter than either formation lookback."
+    },
+    {
+      "symbol": "META",
+      "aliases": ["FB"],
+      "coverage_note": "The June 2022 rename probe was outside training. Keep the aliases under one listing history."
+    },
+    {
+      "symbol": "TWTR",
+      "security_status": "delisted_cash_merger",
+      "coverage_note": "The October 2022 probe returned no bars. The cash-merger record is documented in the pilot. Training OHLCV is unavailable."
+    },
+    {
+      "symbol": "ACGL",
+      "coverage_note": "Verified as TWTR's index replacement. The pilot did not collect training bars."
+    },
+    {
+      "symbol": "FRC",
+      "aliases": ["FRCB"],
+      "security_status": "nyse_delisted_then_otc",
+      "coverage_note": "The vendor returned no FRC bars for the pilot period. FRCB's 2023 data were outside training and included zero-volume placeholder rows. Terminal proceeds are unresolved."
+    },
+    {
+      "symbol": "AXON",
+      "coverage_note": "Verified as FRC's index replacement. The pilot did not collect training bars."
+    }
+  ],
+  "references": [
+    {
+      "symbol": "SPY",
+      "role": "benchmark",
+      "coverage_note": "The distribution sample was from December 2023. No benchmark performance was calculated."
+    }
+  ]
+}
