@@ -1,0 +1,347 @@
+"""Daily, opening-only execution for a single long-only research stream."""
+
+from collections import deque
+from dataclasses import dataclass
+from datetime import date, datetime
+from decimal import Decimal
+from enum import StrEnum
+from typing import Iterable
+
+import exchange_calendars as xcals
+
+
+LEGACY_STRATEGY_COMMIT = "e89d0af9ea6e5cead3633051c7f6bb9ea4ae073f"
+LIQUIDITY_SESSIONS = 20
+BASIS_POINTS = Decimal(10_000)
+
+
+def _require_aware(value: datetime) -> None:
+    if value.utcoffset() is None:
+        raise ValueError("known_at must be a timezone-aware timestamp.")
+
+
+@dataclass(frozen=True)
+class PatternObservation:
+    symbol: str
+    pattern: str
+    session: date
+    known_at: datetime
+
+    def __post_init__(self):
+        _require_aware(self.known_at)
+
+
+@dataclass(frozen=True)
+class Levels:
+    entry_low: Decimal
+    entry_high: Decimal
+    target: Decimal
+    stop: Decimal
+    invalidation: Decimal
+
+    def __post_init__(self):
+        values = (self.entry_low, self.entry_high, self.target, self.stop, self.invalidation)
+        if not all(value.is_finite() for value in values) or not (
+            0 < self.stop < self.invalidation <= self.entry_low <= self.entry_high < self.target
+        ):
+            raise ValueError("Require 0 < stop < invalidation <= entry low <= entry high < target.")
+
+
+@dataclass(frozen=True)
+class EntryPlan:
+    observation: PatternObservation
+    levels: Levels
+    known_at: datetime
+
+    def __post_init__(self):
+        _require_aware(self.known_at)
+        if self.known_at < self.observation.known_at:
+            raise ValueError("An entry plan cannot be known before its observation.")
+
+
+@dataclass(frozen=True)
+class DailyBar:
+    session: date
+    open: Decimal
+    high: Decimal
+    low: Decimal
+    close: Decimal
+    volume: Decimal
+
+    def __post_init__(self):
+        prices = (self.open, self.high, self.low, self.close)
+        if not all(price.is_finite() and price > 0 for price in prices) or not (
+            self.low <= min(self.open, self.close) and self.high >= max(self.open, self.close)
+        ):
+            raise ValueError("Daily OHLC must be finite, positive, and ordered.")
+        if not self.volume.is_finite() or self.volume < 0:
+            raise ValueError("Daily volume must be finite and nonnegative.")
+
+
+@dataclass(frozen=True)
+class ExecutionPolicy:
+    holding_sessions: int = 5
+    min_average_volume: Decimal = Decimal(2_000_000)
+    min_reward_to_risk: Decimal = Decimal("1.5")
+    slippage_bps: Decimal = Decimal(5)
+    commission_bps: Decimal = Decimal(0)
+    commission_per_fill: Decimal = Decimal(0)
+    shares: int = 1
+
+    def __post_init__(self):
+        if self.holding_sessions not in (3, 5, 7):
+            raise ValueError("The holding period must be 3, 5, or 7 sessions.")
+        if type(self.shares) is not int or self.shares <= 0:
+            raise ValueError("Trade size must be a positive whole number of shares.")
+        amounts = (
+            self.min_average_volume, self.min_reward_to_risk, self.slippage_bps,
+            self.commission_bps, self.commission_per_fill,
+        )
+        if any(not amount.is_finite() or amount < 0 for amount in amounts) or self.slippage_bps >= BASIS_POINTS:
+            raise ValueError("Costs and thresholds must be finite and nonnegative, with slippage below 100%.")
+
+
+class SkipReason(StrEnum):
+    LATE_PLAN = "plan_unavailable_before_open"
+    POSITION_OPEN = "position_already_open"
+    ENTRY_PENDING = "entry_already_pending"
+    NO_OPENING_BAR = "no_opening_bar"
+    INCOMPLETE_LIQUIDITY = "incomplete_liquidity_history"
+    LOW_LIQUIDITY = "insufficient_liquidity"
+    OPEN_ABOVE_CAP = "open_above_entry_cap"
+    OPEN_BELOW_FLOOR = "open_below_entry_floor"
+    SLIPPED_ABOVE_CAP = "slipped_price_above_entry_cap"
+    REWARD_TO_RISK = "insufficient_reward_to_risk"
+
+
+class ExitReason(StrEnum):
+    GAP_STOP = "gap_through_stop"
+    GAP_TARGET = "gap_through_target"
+    STOP = "protective_stop"
+    TARGET = "profit_target"
+    STOP_FIRST = "ambiguous_bar_stop_first"
+    INVALIDATION = "closing_invalidation"
+    TIME = "time_exit"
+
+
+@dataclass(frozen=True)
+class EntryDecision:
+    plan: EntryPlan
+    scheduled_session: date
+    known_at: datetime
+    skip_reason: SkipReason | None
+    opening_price: Decimal | None = None
+    modeled_price: Decimal | None = None
+    average_volume: Decimal | None = None
+    reward_to_risk: Decimal | None = None
+
+
+@dataclass(frozen=True)
+class Fill:
+    session: date
+    known_at: datetime
+    price: Decimal
+    shares: int
+    commission: Decimal
+
+
+@dataclass(frozen=True)
+class Position:
+    decision: EntryDecision
+    entry: Fill
+    time_exit_session: date
+
+    @property
+    def levels(self) -> Levels:
+        return self.decision.plan.levels
+
+
+@dataclass(frozen=True)
+class PositionExit:
+    reason: ExitReason
+    fill: Fill
+
+
+@dataclass(frozen=True)
+class Trade:
+    position: Position
+    exit: PositionExit
+
+    @property
+    def gross_pnl(self) -> Decimal:
+        return (self.exit.fill.price - self.position.entry.price) * self.position.entry.shares
+
+    @property
+    def net_pnl(self) -> Decimal:
+        return self.gross_pnl - self.position.entry.commission - self.exit.fill.commission
+
+
+@dataclass(frozen=True)
+class ExecutionReport:
+    decisions: tuple[EntryDecision, ...]
+    trades: tuple[Trade, ...]
+    open_position: Position | None
+    pending_plan: EntryPlan | None
+
+
+def _entry_decision(
+    plan: EntryPlan, session: date, opens_at: datetime, opening_price: Decimal | None,
+    completed_volumes: deque, policy: ExecutionPolicy,
+) -> EntryDecision:
+    """Opening gate with access to the opening print and prior volumes only."""
+    context = {"opening_price": opening_price}
+    levels = plan.levels
+    if opening_price is None:
+        reason = SkipReason.NO_OPENING_BAR
+    elif len(completed_volumes) != LIQUIDITY_SESSIONS or None in completed_volumes:
+        reason = SkipReason.INCOMPLETE_LIQUIDITY
+    else:
+        average = sum(completed_volumes) / LIQUIDITY_SESSIONS
+        context["average_volume"] = average
+        if average <= policy.min_average_volume:
+            reason = SkipReason.LOW_LIQUIDITY
+        elif opening_price > levels.entry_high:
+            reason = SkipReason.OPEN_ABOVE_CAP
+        elif opening_price < levels.entry_low:
+            reason = SkipReason.OPEN_BELOW_FLOOR
+        else:
+            price = opening_price * (1 + policy.slippage_bps / BASIS_POINTS)
+            context["modeled_price"] = price
+            if price > levels.entry_high:
+                reason = SkipReason.SLIPPED_ABOVE_CAP
+            else:
+                ratio = (levels.target - price) / (price - levels.stop)
+                context["reward_to_risk"] = ratio
+                reason = SkipReason.REWARD_TO_RISK if ratio < policy.min_reward_to_risk else None
+    return EntryDecision(plan, session, opens_at, reason, **context)
+
+
+def _opening_exit(position: Position, session: date, price: Decimal, invalidated: bool):
+    if price <= position.levels.stop:
+        return ExitReason.GAP_STOP, price
+    if price >= position.levels.target:
+        return ExitReason.GAP_TARGET, position.levels.target
+    if invalidated:
+        return ExitReason.INVALIDATION, price
+    if session > position.time_exit_session:
+        return ExitReason.TIME, price
+    return None
+
+
+def _completed_bar_exit(position: Position, bar: DailyBar):
+    stop_hit = bar.low <= position.levels.stop
+    target_hit = bar.high >= position.levels.target
+    if stop_hit:
+        return (ExitReason.STOP_FIRST if target_hit else ExitReason.STOP), position.levels.stop
+    if target_hit:
+        return ExitReason.TARGET, position.levels.target
+    if bar.session == position.time_exit_session:
+        return ExitReason.TIME, bar.close
+    return None
+
+
+def run_execution(
+    bars: Iterable[DailyBar], plans: Iterable[EntryPlan], *,
+    policy: ExecutionPolicy = ExecutionPolicy(), through: date | None = None,
+) -> ExecutionReport:
+    """Process one symbol on XNYS. A missing bar never supplies a fill.
+
+    The simulation ends at the close on or before `through` (the last supplied
+    session by default). Open positions and timely pending plans carry forward
+    in the report without a synthetic liquidation or expiry.
+    """
+    calendar = xcals.get_calendar("XNYS")
+    prices = {}
+    for bar in bars:
+        if prices and bar.session <= previous or not calendar.is_session(bar.session):
+            raise ValueError("Price bars must be unique XNYS sessions in ascending order.")
+        prices[bar.session] = bar
+        previous = bar.session
+    if not prices:
+        raise ValueError("Provide at least one price bar.")
+    first = next(iter(prices))
+    last = through if through is not None else previous
+    if last < first:
+        raise ValueError("The simulation end must be on or after the first price bar.")
+
+    queue = deque()
+    symbol = None
+    for plan in plans:
+        obs = plan.observation
+        if symbol is not None and (obs.symbol != symbol or plan.known_at < queue[-1][0].known_at):
+            raise ValueError("Provide plans for one symbol in known_at order.")
+        if not calendar.is_session(obs.session) or obs.known_at < calendar.session_close(obs.session):
+            raise ValueError("A daily observation cannot be known before its exchange session close.")
+        next_session = calendar.next_session(obs.session)
+        queue.append((plan, next_session.date(), calendar.session_open(next_session).to_pydatetime()))
+        symbol = obs.symbol
+
+    decisions = []
+    trades = []
+    volumes = deque(maxlen=LIQUIDITY_SESSIONS)
+    pending = None
+    position = None
+    invalidated = False
+
+    def receive_plans(now):
+        nonlocal pending
+        while queue and queue[0][0].known_at <= now:
+            plan, due, opens_at = queue.popleft()
+            if plan.known_at >= opens_at:
+                reason = SkipReason.LATE_PLAN
+            elif position is not None:
+                reason = SkipReason.POSITION_OPEN
+            elif pending is not None:
+                reason = SkipReason.ENTRY_PENDING
+            else:
+                pending = (plan, due)
+                continue
+            decisions.append(EntryDecision(plan, due, plan.known_at, reason))
+
+    def fill(session, known_at, price):
+        commission = policy.commission_per_fill + price * policy.shares * policy.commission_bps / BASIS_POINTS
+        return Fill(session, known_at, price, policy.shares, commission)
+
+    def close_position(execution, session, known_at):
+        nonlocal position, invalidated
+        reason, price = execution
+        if reason not in {ExitReason.TARGET, ExitReason.GAP_TARGET}:
+            price *= 1 - policy.slippage_bps / BASIS_POINTS
+        trades.append(Trade(position, PositionExit(reason, fill(session, known_at, price))))
+        position = None
+        invalidated = False
+
+    for label in calendar.sessions_in_range(first, last):
+        session = label.date()
+        opens_at = calendar.session_open(label).to_pydatetime()
+        closes_at = calendar.session_close(label).to_pydatetime()
+        bar = prices.get(session)
+        receive_plans(opens_at)
+        if bar is not None and position is not None:
+            execution = _opening_exit(position, session, bar.open, invalidated)
+            if execution:
+                close_position(execution, session, opens_at)
+
+        if pending is not None and pending[1] <= session:
+            plan, due = pending
+            pending = None
+            if due < session:
+                decisions.append(EntryDecision(plan, due, opens_at, SkipReason.NO_OPENING_BAR))
+            else:
+                decision = _entry_decision(plan, session, opens_at, bar.open if bar else None, volumes, policy)
+                decisions.append(decision)
+                if decision.skip_reason is None:
+                    time_exit = calendar.session_offset(label, policy.holding_sessions - 1).date()
+                    position = Position(decision, fill(session, opens_at, decision.modeled_price), time_exit)
+
+        if bar is not None and position is not None:
+            execution = _completed_bar_exit(position, bar)
+            if execution:
+                close_position(execution, session, closes_at)
+            else:
+                invalidated = bar.close < position.levels.invalidation
+
+        volumes.append(bar.volume if bar else None)
+        receive_plans(closes_at)
+
+    return ExecutionReport(tuple(decisions), tuple(trades), position, pending[0] if pending else None)
