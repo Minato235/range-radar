@@ -87,6 +87,50 @@ class _Breakout:
     recovered: bool = False
 
 
+@dataclass(frozen=True)
+class BreakoutConfirmation:
+    minimum_close: float
+    relative_volume: float | None
+    rejection: str | None
+
+
+def check_breakout(
+    metrics: RangeMetrics, close: float, volume: float, prior_volume: float, rules: SetupRules,
+) -> BreakoutConfirmation:
+    """Evaluate the close and volume against a pre-breakout range and volume baseline."""
+    ceiling = metrics.resistance.high
+    width = metrics.resistance.center - metrics.support.center
+    threshold = ceiling + width * rules.breakout_buffer_pct / 100
+    relative_volume = volume / prior_volume if prior_volume > 0 else None
+    rejection = None
+    if not close > ceiling:
+        rejection = "close_not_above_resistance"
+    elif not close >= threshold:
+        rejection = "below_breakout_buffer"
+    elif relative_volume is None:
+        rejection = "unavailable_volume_baseline"
+    elif not relative_volume >= rules.breakout_volume_multiple:
+        rejection = "insufficient_breakout_volume"
+    return BreakoutConfirmation(threshold, relative_volume, rejection)
+
+
+def breakout_levels(
+    metrics: RangeMetrics, rules: SetupRules, *, floor_pct: float, cap_pct: float,
+) -> TradeLevels:
+    """Derive breakout prices from frozen resistance and range width."""
+    ceiling = metrics.resistance.high
+    width = metrics.resistance.center - metrics.support.center
+    invalidation = metrics.resistance.low
+    return TradeLevels(
+        ceiling + width * floor_pct / 100,
+        ceiling + width * cap_pct / 100,
+        ceiling + width * rules.breakout_target_multiple,
+        invalidation - width * rules.stop_buffer_pct / 100,
+        invalidation,
+        rules.entry_band_position_pct,
+    )
+
+
 def _trade_plan(
     metrics: RangeMetrics, rules: SetupRules, watch_pct: float, *,
     breakout: bool = False, support_review: SupportReview | None = None,
@@ -94,10 +138,7 @@ def _trade_plan(
     support, resistance = metrics.support, metrics.resistance
     width = resistance.center - support.center
     if breakout:
-        low = resistance.high
-        high = low + width * rules.retest_tolerance_pct / 100
-        target = low + width * rules.breakout_target_multiple
-        invalidation = resistance.low
+        levels = breakout_levels(metrics, rules, floor_pct=0, cap_pct=rules.retest_tolerance_pct)
     else:
         low = support.low
         watch_ceiling = support.center + width * watch_pct / 100
@@ -108,10 +149,10 @@ def _trade_plan(
             low = max(low, support_review.zone.high)
             high = watch_ceiling
             invalidation = max(invalidation, support_review.zone.low)
-    stop = invalidation - width * rules.stop_buffer_pct / 100
-    if not 0 < stop < low <= high < target:
+        stop = invalidation - width * rules.stop_buffer_pct / 100
+        levels = TradeLevels(low, high, target, stop, invalidation, rules.entry_band_position_pct)
+    if not 0 < levels.stop < levels.entry_low <= levels.entry_high < levels.target:
         return None, "The settings do not produce an ordered, positive entry band, target and stop."
-    levels = TradeLevels(low, high, target, stop, invalidation, rules.entry_band_position_pct)
     if levels.reward_to_risk < rules.min_reward_to_risk:
         return None, (
             f"Hypothetical reward-to-risk {levels.reward_to_risk:.2f}× is below "
@@ -219,10 +260,6 @@ def analyze_setups(
                 active = None
         elif reference and reference.support.low <= history["Close"].iloc[i - 1] <= reference.resistance.high:
             s, r = reference.support, reference.resistance
-            width = r.center - s.center
-            threshold = r.high + width * rules.breakout_buffer_pct / 100
-            prior_volume = float(history["Volume"].iloc[i - 20:i].mean())
-            volume_multiple = float(bar["Volume"]) / prior_volume if prior_volume > 0 else None
             if close < s.low:
                 broken_support = s
                 review = review_support(window, s, scan_rules, reference="Prior close range")
@@ -235,12 +272,11 @@ def analyze_setups(
                 )
                 emit = True
             elif high > r.high:
+                check = check_breakout(reference, close, float(bar["Volume"]), float(history["Volume"].iloc[i - 20:i].mean()), rules)
+                threshold, volume_multiple = check.minimum_close, check.relative_volume
                 volume_text = f"{volume_multiple:.2f}×" if volume_multiple is not None else "unavailable"
                 reason = f"Close ${close:.2f} vs. ${threshold:.2f} required. Relative volume {volume_text}."
-                confirmed = (
-                    close > r.high and close >= threshold and volume_multiple is not None
-                    and volume_multiple >= rules.breakout_volume_multiple
-                )
+                confirmed = check.rejection is None
                 confirmation = (
                     f"Require a close above ${r.high:.2f}, at least ${threshold:.2f}, with volume "
                     f"at least {rules.breakout_volume_multiple:g}× the prior 20-session mean."

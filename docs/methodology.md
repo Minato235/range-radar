@@ -161,6 +161,23 @@ Let `W` be the dollar distance between the support and resistance midpoints. Buf
 
 Automatic prices must satisfy `0 < stop < entry_low ≤ entry_high < target`. Reward-to-risk is `(target − default entry) / (default entry − stop)` and must reach the configured minimum. Invalid geometry or insufficient reward-to-risk rejects the automatic setup and suppresses its entry, target, and stop. The stop is a hypothetical exit price. A completed close strictly below the invalidation boundary invalidates the setup. Manual simulator edits remain available and do not change pattern status, reference bands or invalidation.
 
+## Direct resistance breakout research
+
+The training runner tests 40- and 60-session formations under the same range qualification rules. It uses the immediately preceding XNYS session's completed window, including confirmed pivots, structural quality, liquidity and support integrity. That preceding close must lie within the qualified range's outer edges. A gap in the daily data restarts formation.
+
+Let `C` be the prior resistance ceiling, `L` the lower edge of that resistance zone, and `W` the distance between the support and resistance midpoints. The completed breakout close must be strictly above `C` and at least `C + 0.05W`. Its volume must reach `1.25 ×` the mean of the preceding 20 completed sessions, with the breakout day excluded from that mean. A wick through the ceiling alone is a failed observation. An otherwise confirmed close above `C + 0.10W` is too extended to submit an entry.
+
+| Level | Formula |
+| --- | --- |
+| Entry band | `[C + 0.05W, C + 0.10W]`, inclusive |
+| Target | `C + W` |
+| Invalidation | `L`, breached by a completed close strictly below it |
+| Protective stop | `L − 0.05W` |
+
+The plan becomes known at the scheduled close of the breakout bar. The next XNYS open is the sole entry opportunity. The engine rechecks the preceding 20 completed sessions' volume, now including the breakout session. Both the opening print and the modeled fill after slippage must lie in the band. Reward-to-risk must be at least `1.5` using that modeled fill. Entry analysis uses no hypothetical midpoint. A fill freezes its levels. The normal stop, target, invalidation and 3-, 5-, 7-, 10-, 15- or 21-session time-cap logic applies.
+
+For `C = $100`, `L = $98` and `W = $10`, the breakout close must be between $100.50 and $101.00 and pass the volume gate. The target is $110.00, the invalidation boundary is $98.00 and the stop is $97.50. An opening print of $100.80 models a $100.8504 fill with 5 bps of slippage, yielding about 2.73R in planned reward-to-risk before costs. A $101.00 opening print fails once slippage takes the modeled price above the cap. [Training study and reproduction](research.md#phase-3-3b-direct-breakout-study)
+
 ## Trade simulator
 
 The simulator calculates alternative target and stop outcomes for a hypothetical long position using the entered prices and whole-share position budget.

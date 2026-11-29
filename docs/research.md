@@ -16,7 +16,7 @@ A dense cluster of touches may be sensitive to the chosen lookback, pivot spacin
 
 ## Fixed-horizon backtesting protocol
 
-Test three separate long-only strategies: a range-bound support bounce, a confirmed resistance breakout, and a breakout retest. Evaluate fixed holding caps of **3, 5, 7, 10, 15 and 21 XNYS trading sessions** for each. Twenty-one sessions is approximately one month. The modeled fill session is day one. Stop-loss, target, invalidation, and position-risk rules apply at every horizon, including on entry day. Hold lengths are maximums. They never authorize widening a stop, increasing planned risk, or retaining a losing position after an exit trigger or time cap. Gaps or an unavailable market can still delay execution or increase the realized loss. The [Phase 3.3A study](research.md#phase-3-3a-support-bounce-study) supports all six caps for the support bounce. The other two strategies remain proposed.
+Test three separate long-only strategies: a range-bound support bounce, a confirmed resistance breakout, and a breakout retest. Evaluate fixed holding caps of **3, 5, 7, 10, 15 and 21 XNYS trading sessions** for each. Twenty-one sessions is approximately one month. The modeled fill session is day one. Stop-loss, target, invalidation, and position-risk rules apply at every horizon, including on entry day. Hold lengths are maximums. They never authorize widening a stop, increasing planned risk, or retaining a losing position after an exit trigger or time cap. Gaps or an unavailable market can still delay execution or increase the realized loss. The [support-bounce study](research.md#phase-3-3a-support-bounce-study) and [direct breakout study](research.md#phase-3-3b-direct-breakout-study) support all six caps. The historical breakout retest remains proposed.
 
 Preserve the scanner and visual replay at legacy baseline `e89d0af`. Compare 40- and 60-session formations under identical eligibility and execution on training and validation data. Freeze one main lookback per strategy before opening the test results. Use the same fill model, risk constraints and baseline costs for all six horizons. Keep the three strategies' portfolios separate, with identical initial capital and deterministic cash allocation. The strategy selection log records every window, cost, threshold and horizon evaluated.
 
@@ -93,6 +93,23 @@ Run these commands from the project root. Keep the recorded snapshot to reproduc
 ```
 
 The download writes only to `research/.cache/yahoo_support_bounce_2016_2020/`. The report, ledger, 12-configuration table, per-symbol breakdown, coverage and example-trade CSVs are generated in `artifacts/`. Git ignores both directories.
+
+## Phase 3.3B direct breakout study
+
+The [direct breakout rules](methodology.md#direct-resistance-breakout-research) run on the same November 29 saved Yahoo snapshot as Phase 3.3A.1. The runner verifies the source CSV digests. The comparison reads the approved support-bounce ledger and checks dates, legacy baseline, source digests and base costs. SPY remains separate from the ten-stock trade statistics. The last 30 training sessions remain reserved for managing positions. Validation and test performance remain untouched.
+
+The baseline uses 5 basis points of adverse slippage and zero commissions. Two fixed sensitivity runs use 10 bps slippage with zero commissions, and 20 bps slippage with 5 bps commission per fill. Each scenario reprocesses the same signals through the original execution engine. Higher slippage can change which entries qualify. All closed trades use one modeled share, in Yahoo's split-normalized share units, with cash distributions kept outside price P/L.
+
+The 40-session formation produced three eligible signals and no fills at each cap. The 60-session formation produced two eligible signals and one fill, the same 2019 MSFT stop-out at every cap. It lost $3.08 per modeled share at baseline and $3.22 at 10 bps slippage. At 20 bps slippage the modeled entry exceeded the cap. There were zero winning trades or unresolved positions. Performance ratios that require closed trades or winning P/L are undefined when their denominators are empty. The single outcome cannot establish a strategy edge or distinguish holding caps. The selected sample and missing historical membership and delisting coverage limit generalization.
+
+Run from the project root against the existing snapshot and approved support-bounce ledger.
+
+```sh
+.venv/bin/python -B -m direct_breakout --manifest research/.cache/yahoo_support_bounce_2016_2020/manifest.json --output artifacts/direct-breakout-ledger.json
+.venv/bin/python -B research/report_direct_breakout.py artifacts/direct-breakout-ledger.json artifacts/support-bounce-real-ledger.json
+```
+
+The second command writes the Markdown report and CSVs for configuration metrics, stocks, cost scenarios, concentration by symbol and exit year, support-bounce comparison and skips, observed breakout attempts and example trades.
 
 ## Trading education and papers
 
