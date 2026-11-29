@@ -2,6 +2,7 @@
 
 ## November 29 2026
 
+- Added the Phase 2.5 React dashboard with global stock search, full-screen and resizable charts, browser preferences, and an atomic saved scan shared with Streamlit. The frontend keeps completed results visible during an update and surfaces failed refreshes. Range and setup formulas, thresholds and simulator calculations are unchanged.
 - Added a configurable support review and reclaim confirmation gate to the scanner and replay. Wick-only breaches are recorded separately. Added score component details, configurable scenario levels and a minimum automatic reward-to-risk check. The Plotly chart now fits the visible session and price bounds, uses distinct trade-level colors, and offers technical annotations on demand. See [Recent support and reclaim](methodology.md#recent-support-and-reclaim).
 - Added selected-symbol daily setup replay with confirmed pivots, trendlines, range, breakout and pullback observations, and a hypothetical long scenario calculator. The replay has independent configurable thresholds and shares the existing range and pivot routines. The scanner score and ranking rules are unchanged. See [Visual setup replay](methodology.md#visual-setup-replay) and [Trade simulator](methodology.md#trade-simulator).
 - Added a market-data indicator for provider, latest completed exchange session, last valid price-bar download, cache use, and coverage. The indicator adds metadata without changing scanner rules or download behavior.

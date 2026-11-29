@@ -89,6 +89,12 @@ def load_universe(db: sqlite3.Connection) -> tuple[list[Member], str | None]:
     return [Member(symbol, members[symbol]) for symbol in sorted(members)], None
 
 
+def cached_universe(db: sqlite3.Connection) -> list[Member]:
+    """Return known symbols without refreshing membership or requesting price bars."""
+    entry = _get(db, "sp500")
+    return [Member(*item) for item in json.loads(entry[0])] if entry else []
+
+
 def completed_sessions(count: int, now: pd.Timestamp | None = None) -> pd.DatetimeIndex:
     now = pd.Timestamp.now(tz="UTC") if now is None else now
     calendar = xcals.get_calendar("XNYS")

@@ -2,11 +2,14 @@
 
 ## Current app
 
-Range Radar runs locally as a Streamlit app. A scan assembles the universe and validates daily history, then runs the pure Python range detector for each symbol with complete inputs.
+Range Radar runs locally as a React dashboard with a Streamlit fallback. A scan assembles the universe and validates daily history, then runs the pure Python range detector for each symbol with complete inputs.
 
 | Module | Responsibility |
 | --- | --- |
-| [app.py](../app.py) | Streamlit views, settings, scan orchestration, sort/rank display, chart selection and watchlist UI. |
+| [app.py](../app.py) | Streamlit fallback, settings, results display, chart selection and watchlist UI. |
+| [scan_service.py](../scan_service.py) | Shared scan orchestration, ranking order, and atomic snapshot storage. |
+| [api.py](../api.py) | Loopback FastAPI layer for scan jobs, results, charts, simulation, documentation and watchlist. |
+| `frontend/` | Vite, React and TypeScript dashboard using selected shadcn/ui, Magic UI and Origin UI components. |
 | [market_data.py](../market_data.py) | S&P 500 membership, NYSE sessions, Yahoo daily OHLCV ingestion, validation, caching and watchlist storage. |
 | [range_detection.py](../range_detection.py) | Range rules, pivot/zone selection, metrics, score and status decisions. |
 | [charts.py](../charts.py) | Plotly candlesticks, price zones and volume. |
@@ -15,7 +18,7 @@ Range Radar runs locally as a Streamlit app. A scan assembles the universe and v
 | [knowledge_base.py](../knowledge_base.py) | Framework-independent reading and indexing of the Markdown reference. |
 | [knowledge_ui.py](../knowledge_ui.py) | Streamlit Learn view, metric help popovers and status legend. |
 
-SQLite at `.range-radar/radar.sqlite3` stores the constituent snapshot, cached bars, request attempts and watchlist. Rankings and the settings used by a completed scan are held in the browser's Streamlit session. The last scan's results can be rebuilt from cached bars. Provider calls are described in [Data and cache](methodology.md#data-and-cache).
+SQLite at `.range-radar/radar.sqlite3` stores the constituent snapshot, cached bars, request attempts, watchlist and last completed scan. The saved scan is one compressed, atomically replaced record with the result metrics, settings, provenance and exact bar windows used. A new browser or Python process can reopen the saved scan without rebuilding the ranking or requesting prices. Provider calls are described in [Data and cache](methodology.md#data-and-cache).
 
 ## Knowledge Base
 
@@ -25,11 +28,11 @@ For a section used for contextual help, put a plain-language definition in the f
 
 The Streamlit entry point opens a section directly via `?learn=glossary&section=range-quality`, for example. It opens contextual links in a separate browser tab so the active scan and unsubmitted settings remain available. The Markdown parser and section IDs have no Streamlit dependency. An automated test checks that documented rule defaults match `RangeRules` and that internal links resolve.
 
-## Proposed frontend
+## React dashboard
 
-The proposed OpenTerminal-based frontend would serve the same Markdown and stable document/section IDs from the local Python app. Reuse the first-paragraph definitions for the table and settings help and the trading-rules sections for the legend. The Learn view should render the full Markdown and keep deep links to individual sections.
+FastAPI serves the Vite bundle and the API on the same loopback origin. The browser loads the saved scan, cached symbol index, settings defaults and watchlist from `/api/bootstrap`. It polls `/api/scan` for a running job. Completed results become visible only after successful publication. A failed job leaves the saved result intact.
 
-Use a small FastAPI layer around shared scan orchestration, the existing market-data functions and the same SQLite file. Keep completed scan results visible while a new scan runs, retain Streamlit as a standalone fallback, and treat the existing scanner and tests as the source for behavioral parity. The OpenTerminal port is a proposal at this stage.
+Stock Analysis requests the same Plotly figures and setup replay used by Streamlit. Figure requests use the saved scan window or the existing cached prices, and the browser fetches the Plotly.js bundle from the installed Python package once per page load. Scenario edits call the Python decimal simulator. Local browser preferences store display and filter choices. The Markdown index supplies help popovers, the scanner status legend, and the Learn section links. New Streamlit sessions load the same saved scan.
 
 ## Documentation maintenance
 

@@ -42,6 +42,8 @@ An ordinary scan reuses complete windows and requests from the earliest missing 
 
 Stored price bars have no time-based expiration or automatic eviction. A window with valid bars that lacks the newly completed session's bar is marked Stale until that bar arrives. An ordinary scan can reuse older cached bars indefinitely, so corrections to dates already present may require a forced refresh. See the [data-source indicator](glossary.md#data-source) for the difference between download time and session coverage.
 
+The dashboard saves the last completed scan with the exact bars, settings and provenance used at completion. A refresh that returns zero valid bars, or an ordinary scan with neither complete histories nor newly received bars, leaves the previous snapshot visible. A saved snapshot becomes stale when a newer market session completes. Stock Analysis can replay the saved window without another download.
+
 ## Pivot and zone construction
 
 The scanner takes confirmed swing highs and lows, clusters nearby pivot prices into candidate zones, and counts spaced touches within each zone.

@@ -2,22 +2,39 @@
 
 A local, daily S&P 500 screener for repeated moves between horizontal support and resistance. The dashboard ranks qualifying ranges, displays interactive candlesticks and volume, and keeps a personal watchlist in SQLite.
 
-## Set up and launch
+## Set up and launch the React dashboard
 
-Use Python 3.11 or newer. Run from this project root.
+Use Python 3.11 or newer. Run from the project root. The setup script installs a checksum-verified Node 24 LTS build under `.tooling/`. The PATH adjustment applies only to the current shell.
 
 ```sh
 python3.11 -m venv .venv
 source .venv/bin/activate
+python -m pip install --upgrade pip setuptools
 python -m pip install -r requirements.txt
+sh scripts/setup-node.sh
+export PATH="$PWD/.tooling/node/bin:$PATH"
+npm --prefix frontend ci
+npm --prefix frontend run build
+python -m uvicorn api:app --host 127.0.0.1 --port 8000
+```
+
+Open [http://localhost:8000](http://localhost:8000). FastAPI serves the compiled frontend, Python API, and matching Plotly.js bundle from one local origin. Node is used at build time. The Node setup script supports macOS and Linux. On Windows, use an isolated Node 24 installation.
+
+The scanner opens on the last completed scan, including its session, price snapshot, and freshness. Click **Scan market** to update it, or open **Filters** to change the rules. The ranking stays visible while a scan runs or if a scan fails. Data coverage and provider warnings appear with the results. A new installation with an empty cache may take a few minutes on its first scan.
+
+Search by ticker or company with **Search stocks** or **Cmd/Ctrl+K**. Search uses local S&P 500 membership, saved scan symbols, and watchlist items. Select a row to inspect it beside the results. Drag the desktop divider or focus it and use the arrow keys to resize the panels. Open **Stock Analysis** for full-width charts and **Full screen chart** to expand the chart. Use **Analyze through** to replay a completed session, **Chart overlays** to change the display, and the star to save a symbol. The inline and standalone simulators use the same Python calculations. See [Visual setup replay](docs/methodology.md#visual-setup-replay).
+
+Theme, scan filters, status visibility, setup settings, chart overlays, and divider position are stored in the browser. The last completed scan and watchlist are stored locally in SQLite and shared with Streamlit. A running scan needs the Python process to stay open. Historical Backtesting is a Phase 3 placeholder.
+
+## Streamlit fallback
+
+Activate the same Python environment and run:
+
+```sh
 python -m streamlit run app.py
 ```
 
-Open [http://localhost:8501](http://localhost:8501). The server listens on the local loopback interface. On Windows, activate the environment with `.venv\Scripts\Activate.ps1`.
-
-Click **Scan Market** in the sidebar, then select a symbol under the rankings. The first scan downloads daily history for the current index membership and can take a few minutes. Choose **Add to watchlist** in the symbol detail to save it. The watchlist survives restarts and can display cached prices before you run another scan. Use **Show statuses** to include rejected symbols and inspect their reasons.
-
-In **Visual setup**, choose **Analyze through** to replay a completed session and use the checkboxes to control chart overlays. Open **Trade simulator** to edit a hypothetical long scenario. The selected symbol's replay uses the cached daily window and keeps the scanner ranking separate. See [Visual setup replay](docs/methodology.md#visual-setup-replay).
+Open [http://localhost:8501](http://localhost:8501). The fallback shows the shared saved scan when a new Streamlit session starts and retains its original controls.
 
 ## Knowledge Base
 
@@ -26,13 +43,18 @@ Open **Learn** in the app or click an information icon beside a setting or metri
 - [Glossary](docs/glossary.md) and [Trading rules](docs/trading_rules.md) define the dashboard metrics and statuses.
 - [Methodology](docs/methodology.md) gives the formulas, defaults and data-handling rules.
 - [Research](docs/research.md) covers interpretation, limitations and sources.
-- [Architecture](docs/architecture.md) describes local storage, documentation integration and the proposed frontend.
+- [Architecture](docs/architecture.md) describes local storage, documentation integration and both frontends.
 - [Changelog](docs/changelog.md) records changes. Update it and the methodology in the same change whenever trading logic changes.
 
 ## Tests
 
 ```sh
+python -m pip install -r requirements-dev.txt
 python -m unittest discover -s tests -v
+npm --prefix frontend exec -- playwright install chromium
+npm --prefix frontend test
+npm --prefix frontend audit
+python -m pip check
 ```
 
-Tests use deterministic fixtures and cover range detection, volume and price gates, NYSE early closes, cache reuse, data-quality classification, chart rendering and watchlist persistence.
+Browser tests use the compiled frontend and a temporary cache, with desktop Chrome and mobile Chromium emulation. A browser executable can be supplied through `RANGE_RADAR_BROWSER`. Python tests cover the scanner, NYSE early closes, data quality, cache reuse, service parity, snapshot recovery, simulator and chart accuracy, and watchlist persistence. See [third-party component notices](frontend/licenses/README.md).

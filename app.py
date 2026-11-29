@@ -2,7 +2,7 @@
 
 from collections import Counter
 from contextlib import closing
-from dataclasses import dataclass
+import sqlite3
 
 import pandas as pd
 import streamlit as st
@@ -11,25 +11,11 @@ from knowledge_base import Document, load_documents
 from knowledge_ui import caption_with_help, info, quality_breakdown, render_learn, status_legend
 from market_data import (
     DATA_PROVIDER, BarHistory, Member, cached_history, completed_sessions, latest_cached_download,
-    load_histories, load_universe, open_store, read_watchlist, set_watched,
+    open_store, read_watchlist, set_watched,
 )
-from range_detection import Assessment, RangeMetrics, RangeRules, assess_range
+from range_detection import RangeMetrics, RangeRules
+from scan_service import Result, evaluate, ranked_results, run_market_scan, snapshot_results
 from setup_ui import render_setup_chart
-
-
-@dataclass
-class Result:
-    member: Member
-    history: BarHistory
-    assessment: Assessment
-
-
-def evaluate(member: Member, history: BarHistory, rules: RangeRules) -> Result:
-    if history.status == "Complete":
-        assessment = assess_range(history.bars, rules)
-    else:
-        assessment = Assessment("Reject", float("nan"), history.detail)
-    return Result(member, history, assessment)
 
 
 def scan_settings(documents: dict[str, Document]) -> tuple[RangeRules, bool, bool]:
@@ -98,25 +84,18 @@ def show_market_scan() -> None:
 
 def run_scan(rules: RangeRules, refresh: bool) -> None:
     progress = st.progress(0.0, "Loading S&P 500 membership")
+
+    def update(done: int, total: int) -> None:
+        progress.progress(done / total, f"Checked {done} of {total} symbols")
+
     try:
-        sessions = completed_sessions(rules.lookback)
-        with closing(open_store()) as db:
-            members, note = load_universe(db)
-            by_symbol = {member.symbol: member for member in members}
-
-            def update(done: int, total: int) -> None:
-                progress.progress(done / total, f"Checked {done} of {total} symbols")
-
-            results = [
-                evaluate(by_symbol[symbol], history, rules)
-                for symbol, history in load_histories(db, list(by_symbol), sessions, refresh, update)
-            ]
-    except (RuntimeError, OSError) as error:
+        scan = run_market_scan(rules, refresh, update)
+    except (RuntimeError, OSError, sqlite3.Error) as error:
         st.error(str(error))
         return
     finally:
         progress.empty()
-    st.session_state["scan"] = (results, sessions[-1], rules, note)
+    st.session_state["scan"] = scan.streamlit_payload()
 
 
 def range_indicator(metrics: RangeMetrics, close: float, documents: dict[str, Document]) -> None:
@@ -186,17 +165,13 @@ def render_detail(
 def render_rankings(
     results: list[Result], watched: dict[str, Member], documents: dict[str, Document], scan_rules: RangeRules,
 ) -> None:
-    qualified = sorted(
-        (item for item in results if item.assessment.status != "Reject"),
-        key=lambda item: (-item.assessment.metrics.quality, item.member.symbol),
-    )
-    rank = {item.member.symbol: i for i, item in enumerate(qualified, start=1)}
-    rejects = [item for item in results if item.assessment.status == "Reject"]
+    ranked = ranked_results(results)
+    rank = {item.member.symbol: position for position, item in ranked}
     filter_field, filter_help = st.columns([12, 1], vertical_alignment="bottom")
     statuses = filter_field.multiselect("Show statuses", ["Watch", "Wait", "Reject"], default=["Watch", "Wait"])
     with filter_help:
         info(documents, "glossary/result-visibility")
-    visible = [item for item in qualified + rejects if item.assessment.status in statuses]
+    visible = [item for _, item in ranked if item.assessment.status in statuses]
     if not visible:
         st.info("No symbols match the selected statuses and scan rules.")
         status_legend(documents)
@@ -308,6 +283,10 @@ def main() -> None:
         return
 
     watched = {member.symbol: member for member in read_watchlist()}
+    if "scan" not in st.session_state:
+        saved = snapshot_results()
+        if saved is not None:
+            st.session_state["scan"] = saved.streamlit_payload()
     scan = st.session_state.get("scan")
     latest_session = completed_sessions(1)[0]
     if view == "Watchlist":

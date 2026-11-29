@@ -6,6 +6,7 @@ venv/
 __pycache__/
 *.py[cod]
 .pytest_cache/
+.cache/
 .mypy_cache/
 .ruff_cache/
 .DS_Store
@@ -15,6 +16,9 @@ dist/
 test-results/
 playwright-report/
 coverage/
+.coverage
+htmlcov/
+*.log
 artifacts/
 /work/
 *.tsbuildinfo
