@@ -89,31 +89,24 @@ def _observe(
     )
 
 
-def _observe_sessions(symbol, frame, calendar, start, lookback):
+def qualifying_references(frame, lookback):
+    """Yield each completed session's qualified inside-close range, if one exists."""
     rules = replace(RangeRules(), lookback=lookback)
-    cutoff = calendar.session_offset(TRAINING_END, -29).date()
     previous: Reference | None = None
     broken_support: Zone | None = None
     consecutive = 0
-    observations = []
     for i, (label, bar) in enumerate(frame.iterrows()):
         if pd.isna(bar.Open):
             previous = None
             consecutive = 0
+            yield None
             continue
         session = label.date()
         close = float(bar.Close)
-        high = float(bar.High)
-        if previous is not None and session >= start and high > previous.metrics.resistance.high:
-            baseline = float(frame["Volume"].iloc[i - LIQUIDITY_SESSIONS:i].mean())
-            observations.append(_observe(
-                symbol, session, calendar.session_close(label).to_pydatetime(), previous,
-                high, close, float(bar.Volume), baseline, cutoff,
-            ))
         consecutive += 1
         if consecutive < lookback:
+            yield None
             continue
-        # Assess today's completed window only after testing yesterday's frozen reference.
         window = frame.iloc[i - lookback + 1:i + 1]
         assessment = assess_range(window, rules)
         if broken_support is not None:
@@ -132,14 +125,28 @@ def _observe_sessions(symbol, frame, calendar, start, lookback):
             if metrics is not None and assessment.status != "Reject" and metrics.support.low <= close <= metrics.resistance.high
             else None
         )
+        yield previous
+
+
+def _observe_sessions(symbol, frame, calendar, start, lookback):
+    cutoff = calendar.session_offset(TRAINING_END, -29).date()
+    previous = None
+    observations = []
+    for i, ((label, bar), current) in enumerate(zip(frame.iterrows(), qualifying_references(frame, lookback), strict=True)):
+        session = label.date()
+        if previous is not None and session >= start and bar.High > previous.metrics.resistance.high:
+            baseline = float(frame["Volume"].iloc[i - LIQUIDITY_SESSIONS:i].mean())
+            observations.append(_observe(
+                symbol, session, calendar.session_close(label).to_pydatetime(), previous,
+                float(bar.High), float(bar.Close), float(bar.Volume), baseline, cutoff,
+            ))
+        previous = current
     return observations
 
 
-def run_direct_breakout(
-    symbol: str, bars: Iterable[DailyBar], *, start: date, end: date, warmup_start: date,
-) -> dict:
+def training_bars(symbol: str, bars: Iterable[DailyBar], start: date, end: date, warmup_start: date):
     if not warmup_start <= start or not TRAINING_START <= start <= end <= TRAINING_END:
-        raise ValueError("Direct breakout accepts only the 2016–2020 training partition and earlier warm-up.")
+        raise ValueError("Breakout research accepts only the 2016–2020 training partition and earlier warm-up.")
     calendar = xcals.get_calendar("XNYS")
     sessions = calendar.sessions_in_range(warmup_start, end)
     expected = {label.date() for label in sessions}
@@ -153,33 +160,47 @@ def run_direct_breakout(
         [[float(getattr(bar, column.lower())) for column in PRICE_COLUMNS] for bar in tape],
         index=pd.DatetimeIndex([bar.session for bar in tape]), columns=PRICE_COLUMNS,
     ).reindex(sessions)
+    coverage = {
+        "symbol": symbol, "training_bars": sum(day >= start for day in available),
+        "warmup_bars": sum(day < start for day in available),
+        "missing_training_sessions": sorted(day for day in expected - available if day >= start),
+    }
+    return calendar, tape, available, frame, coverage
+
+
+def execute_configurations(tape, plans, available, end):
+    runs = []
+    for cap in HOLDING_CAPS:
+        for cost, base in COST_POLICIES.items():
+            policy = replace(base, holding_sessions=cap, strict_time_cap=True)
+            report = run_execution(tape, plans, policy=policy, through=end) if plans else None
+            trades = _trade_rows(report, available)
+            runs.append({
+                "holding_cap": cap, "cost_scenario": cost, "metrics": _summarize(report, trades, len(plans), policy),
+                "entry_decisions": report.decisions if report else (), "trades": trades,
+                "pending_plan": report.pending_plan if report else None,
+                "open_position": report.open_position if report else None,
+                "unresolved_exit": report.unresolved_exit if report else None,
+            })
+    return runs
+
+
+def run_direct_breakout(
+    symbol: str, bars: Iterable[DailyBar], *, start: date, end: date, warmup_start: date,
+) -> dict:
+    calendar, tape, available, frame, coverage = training_bars(symbol, bars, start, end, warmup_start)
     comparisons = []
     for lookback in FORMATION_LOOKBACKS:
         observations = _observe_sessions(symbol, frame, calendar, start, lookback)
         plans = [item.plan for item in observations if item.plan is not None]
-        runs = []
-        for cap in HOLDING_CAPS:
-            for cost, base in COST_POLICIES.items():
-                policy = replace(base, holding_sessions=cap, strict_time_cap=True)
-                report = run_execution(tape, plans, policy=policy, through=end) if plans else None
-                trades = _trade_rows(report, available)
-                runs.append({
-                    "holding_cap": cap, "cost_scenario": cost, "metrics": _summarize(report, trades, len(plans), policy),
-                    "entry_decisions": report.decisions if report else (), "trades": trades,
-                    "pending_plan": report.pending_plan if report else None,
-                    "open_position": report.open_position if report else None,
-                    "unresolved_exit": report.unresolved_exit if report else None,
-                })
+        runs = execute_configurations(tape, plans, available, end)
         comparisons.append({"formation_lookback": lookback, "observations": observations, "runs": runs})
-    return {
-        "symbol": symbol, "training_bars": sum(day >= start for day in available),
-        "warmup_bars": sum(day < start for day in available),
-        "missing_training_sessions": sorted(day for day in expected - available if day >= start),
-        "comparisons": comparisons,
-    }
+    return {**coverage, "comparisons": comparisons}
 
 
-def build_study(manifest: Path) -> dict:
+def build_study(
+    manifest: Path, *, run_symbol=run_direct_breakout, strategy="direct_resistance_breakout", breakout_rules=None,
+) -> dict:
     snapshot = manifest.read_bytes()
     spec = json.loads(snapshot)
     start, end, warmup = (date.fromisoformat(spec[key]) for key in ("start", "end", "warmup_start"))
@@ -193,14 +214,14 @@ def build_study(manifest: Path) -> dict:
         bars, issues = _read_csv(csv_path, warmup, end)
         if issues:
             raise ValueError(f"{entry['symbol']}: saved snapshot contains invalid rows: {issues}")
-        symbol = run_direct_breakout(entry["symbol"], bars, start=start, end=end, warmup_start=warmup)
+        symbol = run_symbol(entry["symbol"], bars, start=start, end=end, warmup_start=warmup)
         symbol["source"] = entry
         symbols.append(symbol)
     return {
-        "strategy": "direct_resistance_breakout", "status": "exploratory", "legacy_baseline": BASELINE,
+        "strategy": strategy, "status": "exploratory", "legacy_baseline": BASELINE,
         "dataset": spec["dataset"], "training_start": start, "training_end": end, "warmup_start": warmup,
         "source_manifest_sha256": sha256(snapshot).hexdigest(), "vendor": spec["vendor"],
-        "formation_rules": asdict(RangeRules()), "breakout_rules": {
+        "formation_rules": asdict(RangeRules()), "breakout_rules": breakout_rules if breakout_rules is not None else {
             "minimum_breakout_and_entry_floor_pct": RULES.breakout_buffer_pct,
             "entry_cap_pct": ENTRY_CAP_PCT, "relative_volume_minimum": RULES.breakout_volume_multiple,
             "stop_buffer_pct": RULES.stop_buffer_pct, "target_width_multiple": RULES.breakout_target_multiple,

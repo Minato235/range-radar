@@ -16,7 +16,7 @@ A dense cluster of touches may be sensitive to the chosen lookback, pivot spacin
 
 ## Fixed-horizon backtesting protocol
 
-Test three separate long-only strategies: a range-bound support bounce, a confirmed resistance breakout, and a breakout retest. Evaluate fixed holding caps of **3, 5, 7, 10, 15 and 21 XNYS trading sessions** for each. Twenty-one sessions is approximately one month. The modeled fill session is day one. Stop-loss, target, invalidation, and position-risk rules apply at every horizon, including on entry day. Hold lengths are maximums. They never authorize widening a stop, increasing planned risk, or retaining a losing position after an exit trigger or time cap. Gaps or an unavailable market can still delay execution or increase the realized loss. The [support-bounce study](research.md#phase-3-3a-support-bounce-study) and [direct breakout study](research.md#phase-3-3b-direct-breakout-study) support all six caps. The historical breakout retest remains proposed.
+Test three separate long-only strategies: a range-bound support bounce, a confirmed resistance breakout, and a breakout retest. Evaluate fixed holding caps of **3, 5, 7, 10, 15 and 21 XNYS trading sessions** for each. Twenty-one sessions is approximately one month. The modeled fill session is day one. Stop-loss, target, invalidation, and position-risk rules apply at every horizon, including on entry day. Hold lengths are maximums. They never authorize widening a stop, increasing planned risk, or retaining a losing position after an exit trigger or time cap. Gaps or an unavailable market can still delay execution or increase the realized loss. The [support-bounce study](research.md#phase-3-3a-support-bounce-study), [direct breakout study](research.md#phase-3-3b-direct-breakout-study) and [breakout retest study](research.md#phase-3-3c-breakout-retest-study) support all six caps.
 
 Preserve the scanner and visual replay at legacy baseline `e89d0af`. Compare 40- and 60-session formations under identical eligibility and execution on training and validation data. Freeze one main lookback per strategy before opening the test results. Use the same fill model, risk constraints and baseline costs for all six horizons. Keep the three strategies' portfolios separate, with identical initial capital and deterministic cash allocation. The strategy selection log records every window, cost, threshold and horizon evaluated.
 
@@ -110,6 +110,23 @@ Run from the project root against the existing snapshot and approved support-bou
 ```
 
 The second command writes the Markdown report and CSVs for configuration metrics, stocks, cost scenarios, concentration by symbol and exit year, support-bounce comparison and skips, observed breakout attempts and example trades.
+
+## Phase 3.3C breakout retest study
+
+The [retest method](methodology.md#breakout-retest-research) uses the same 11-symbol saved training snapshot and baseline costs as the two previous studies. The comparison excludes SPY from the ten-stock pooled trade observations and tracks it separately. The last 30 training sessions are reserved from new originating breakouts, allowing a pre-cutoff episode to retest and complete its permitted time in the market. Validation and holdout performance remain reserved.
+
+The 40-session formation produced six eligible recovery signals, and the 60-session formation produced three. The nine signals span eight distinct symbol and signal-date pairs. None filled. Opening prints or modeled fill prices exceeded the cap in eight of the nine formation-specific signals. One opening print was below the floor. Both higher-cost scenarios also produced zero fills. Win rate, average realized R, net expectancy, profit factor and average hold are therefore undefined. The 12 configurations share signals. The comparison counts distinct entries by symbol, signal session and opening session.
+
+The direct-breakout funnel reads the approved ledger. Of 202 attempts across the two formations, 92 failed to close above resistance, 42 failed the relative-volume gate, and 26 closed above the ceiling but fell short of the required distance. Of the 42 confirmed observations, 35 were too extended, and two fell inside the partition reserve. These are first failed gates by formation. An attempt can recur across lookbacks. This audit leaves the original threshold values and approved ledger intact.
+
+Run from the project root against the existing snapshot and approved baseline ledgers.
+
+```sh
+.venv/bin/python -B -m breakout_retest --manifest research/.cache/yahoo_support_bounce_2016_2020/manifest.json --output artifacts/breakout-retest-ledger.json
+.venv/bin/python -B research/report_breakout_retest.py artifacts/breakout-retest-ledger.json artifacts/direct-breakout-ledger.json artifacts/support-bounce-real-ledger.json
+```
+
+The report includes both funnels, pre-entry and execution rejections, per-symbol results, baseline and higher-cost configurations, and the comparison of all three strategies. The limited sample of continuing listings and reliance on daily OHLC make these exploratory training results.
 
 ## Trading education and papers
 

@@ -178,6 +178,14 @@ The plan becomes known at the scheduled close of the breakout bar. The next XNYS
 
 For `C = $100`, `L = $98` and `W = $10`, the breakout close must be between $100.50 and $101.00 and pass the volume gate. The target is $110.00, the invalidation boundary is $98.00 and the stop is $97.50. An opening print of $100.80 models a $100.8504 fill with 5 bps of slippage, yielding about 2.73R in planned reward-to-risk before costs. A $101.00 opening print fails once slippage takes the modeled price above the cap. [Training study and reproduction](research.md#phase-3-3b-direct-breakout-study)
 
+## Breakout retest research
+
+The research run uses the [same breakout confirmation](methodology.md#direct-resistance-breakout-research), including the pre-breakout range, completed close, 5% width buffer and 1.25× prior-volume gate. A confirmed breakout freezes its original range even if the breakout close was too extended for direct entry. It opens an eight-session observation window starting on the next XNYS session.
+
+Let `C` be the frozen resistance ceiling, `L` the frozen resistance floor, and `W` the distance between the original support and resistance midpoints. A later bar touches the retest area if its daily low is at or below `C + 0.10W` and its high reaches `L`. On or after that touch, a completed close in `[C, C + 0.10W]` can confirm recovery. A close below `L` ends the episode. A touch without recovery or a recovery above the cap generates no entry that session. A later in-band recovery can qualify before expiration, including on day eight. A missing bar also ends the episode because the support test cannot be verified.
+
+The first eligible recovery submits one opening-only plan and consumes the episode. The existing visual setup checks both ordered levels and a 1.5 minimum reward-to-risk at the reference entry. The execution engine separately requires at least 1.5 at the actual modeled fill. It rechecks 20-session liquidity and the same inclusive band at the opening print and after slippage. The frozen target is `C + W`, the protective stop is `L − 0.05W`, and the invalidation boundary is `L`. The original risk and time-exit rules apply once filled. [Training study and reproduction](research.md#phase-3-3c-breakout-retest-study)
+
 ## Trade simulator
 
 The simulator calculates alternative target and stop outcomes for a hypothetical long position using the entered prices and whole-share position budget.

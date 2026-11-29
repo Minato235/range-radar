@@ -2,6 +2,7 @@
 
 ## November 29 2026
 
+- Added the training-only breakout retest study with the existing eight-session recovery rules and opening-only execution. Added rejection funnels, a read-only direct-breakout audit and a three-strategy comparison. See [Phase 3.3C breakout retest study](research.md#phase-3-3c-breakout-retest-study).
 - Added a training-only direct resistance breakout study on the saved Phase 3.3A.1 snapshot. Reused the existing replay breakout formulas and the next-open execution engine. Added 12 baseline configurations, higher cost scenarios and a comparison with the approved support-bounce ledger. See [Phase 3.3B direct breakout study](research.md#phase-3-3b-direct-breakout-study).
 - Ran the 12 support-bounce configurations on an isolated Yahoo Finance training snapshot for ten stocks and SPY. Added warm-up input, cost and unresolved-trade reporting, and reproducible per-symbol results. Strategy thresholds and live scanner logic are unchanged. See [Phase 3.3A.1 real historical run](research.md#phase-3-3a-1-real-historical-run).
 - Added the training-only Phase 3.3A support bounce adapter and per-symbol coverage and trade ledgers. Both formation lookbacks reuse the legacy qualification and trade plans. The execution engine accepts six time caps, with unresolved exits at unavailable caps in the support bounce study. See [Phase 3.3A support bounce study](research.md#phase-3-3a-support-bounce-study).
