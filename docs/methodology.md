@@ -180,3 +180,25 @@ stop P/L = shares × (stop − entry)
 ```
 
 For a $1,050 budget, a $100 entry, a $108 target and a $96 stop, the simulator shows 10 shares, $1,000 used, 8% potential price return, $40 planned position risk, 2× reward-to-risk, and alternative outcomes of +$80 or −$40. The calculation assumes the selected prices can be filled and excludes costs, taxes, spread, slippage, gaps, and intrabar execution ordering. It gives no probability or expected return and does not backtest historical trades.
+
+## Historical execution foundation
+
+Phase 3.2A runs an isolated long-only simulation for one symbol and one position at a time. The legacy scanner and setup rules are pinned by commit `e89d0af` and tag `v0.2.5`. The execution model consumes precomputed pattern observations and entry plans, then records eligibility, fills, position exits, and skipped entries independently.
+
+### Opening entry
+
+Supply ascending, unique daily bars on the XNYS calendar and entry plans in timestamp order. Observations and plans use timezone-aware `known_at` timestamps. An observation must be known at or after its trading session's close, and its plan must be known before the next XNYS opening. That opening is the plan's only fill opportunity. The entry gate uses the opening print and the preceding 20 completed sessions' volumes. It requires a complete volume window and a strictly greater-than minimum average, initially 2 million shares. The opening print and the buy price after adverse slippage must both be within the inclusive entry band. Gross reward-to-risk is recomputed as `(target − fill price) / (fill price − stop)` and must be at least 1.5 by default. A failed gate records a reason and expires that plan.
+
+### Open position and exits
+
+A fill freezes its modeled entry price, target, stop and close-based invalidation. A new range observation cannot replace those levels. The entry session counts as session one. Set the time exit to the third, fifth or seventh scheduled session's close, with five as the default. Weekends and exchange holidays do not count. If the exit session has no bar, exit at the next observed open under the existing protective-level priority.
+
+Future research adds 10-, 15- and 21-session caps to the same 3-, 5- and 7-session comparisons. Protective exits and predefined risk limits apply for the entire hold, and a losing position follows its original exit plan. The longer horizons and the separate adaptive experiment are specified in the [fixed-horizon backtesting protocol](research.md#fixed-horizon-backtesting-protocol).
+
+On later sessions an opening gap through the stop uses the opening price, with adverse slippage. An opening gap through the target gets the target price. For each session after the open, including the entry session, a stop or target reached by the daily low or high is resolved before the time exit. When both levels are touched and the order is unknown, the stop takes precedence and the exit records that ambiguity. A completed close strictly below invalidation schedules an exit at the next observed opening if the position survives its protective and time exits. OHLC-derived exits are recorded as known at the completed session close. Their precise intraday execution time is unknown.
+
+Slippage is configurable in basis points. The default assumption is 5 bps on buy fills and on sell fills for stops, timed exits, and invalidation exits. Target fills use the target price. Commission is the configurable flat cost per fill plus a configurable rate on notional. Reported net P/L deducts both commissions from the price-based P/L. The default research size is one whole share. The opening print and daily high/low crossings are fill proxies with no auction queue, quote, or intraday path information. Positions still open at the input cutoff remain open in the report.
+
+### Future experiment
+
+A next-session resting buy limit is a separate execution experiment. Define price, validity, opening-gap behavior and trade-through assumptions before testing it. A daily low touching a limit shows a possible execution price and does not establish a fill or the sequence of subsequent exits.

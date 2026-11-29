@@ -15,6 +15,7 @@ Range Radar runs locally as a React dashboard with a Streamlit fallback. A scan 
 | [charts.py](../charts.py) | Plotly candlesticks, price zones and volume. |
 | [trade_setups.py](../trade_setups.py) and [setup_ui.py](../setup_ui.py) | Selected-symbol daily replay, chart layers and setup controls. Replay consumes the chart's existing validated history. |
 | [trade_simulator.py](../trade_simulator.py) | Whole-share long scenario arithmetic and input checks. |
+| [backtest_execution.py](../backtest_execution.py) | Isolated Phase 3.2A execution model for supplied observations, opening eligibility, fills, and exits. |
 | [knowledge_base.py](../knowledge_base.py) | Framework-independent reading and indexing of the Markdown reference. |
 | [knowledge_ui.py](../knowledge_ui.py) | Streamlit Learn view, metric help popovers and status legend. |
 
@@ -33,6 +34,12 @@ The Streamlit entry point opens a section directly via `?learn=glossary&section=
 FastAPI serves the Vite bundle and the API on the same loopback origin. The browser loads the saved scan, cached symbol index, settings defaults and watchlist from `/api/bootstrap`. It polls `/api/scan` for a running job. Completed results become visible only after successful publication. A failed job leaves the saved result intact.
 
 Stock Analysis requests the same Plotly figures and setup replay used by Streamlit. Figure requests use the saved scan window or the existing cached prices, and the browser fetches the Plotly.js bundle from the installed Python package once per page load. Scenario edits call the Python decimal simulator. Local browser preferences store display and filter choices. The Markdown index supplies help popovers, the scanner status legend, and the Learn section links. New Streamlit sessions load the same saved scan.
+
+## Backtesting execution foundation
+
+The Phase 3.2A runner sits outside the scanner, chart replay, and API. It accepts one security's bars and precomputed observations. The [execution contract](methodology.md#historical-execution-foundation) describes eligibility, timing, fill assumptions, and open-position handling. The HONA regression reads the existing SQLite cache in read-only mode when the audited window is available. Synthetic cases exercise the same engine on a clean checkout.
+
+Backtrader's broker is GPL-3.0-or-later. Its standard bracket queues child activation for the next broker cycle, which leaves a next-open entry without its bracket stop for that daily bar. Matching this contract would require custom order execution beyond the standard bracket wrapper. Phase 3.2A uses an independent local module and existing dependencies. Before distributing a combined Backtrader integration, review GPL notices and source-distribution obligations and settle Range Radar's project-wide licensing. A public repository and an optional import are insufficient grounds to assume compatibility. [Backtrader broker source](https://github.com/mementum/backtrader/blob/master/backtrader/brokers/bbroker.py#L592) · [GPLv3 terms](https://www.gnu.org/licenses/gpl-3.0.en.html) · [GitHub licensing guidance](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/licensing-a-repository)
 
 ## Documentation maintenance
 

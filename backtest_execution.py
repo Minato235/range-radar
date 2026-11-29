@@ -10,7 +10,6 @@ from typing import Iterable
 import exchange_calendars as xcals
 
 
-LEGACY_STRATEGY_COMMIT = "e89d0af9ea6e5cead3633051c7f6bb9ea4ae073f"
 LIQUIDITY_SESSIONS = 20
 BASIS_POINTS = Decimal(10_000)
 
@@ -28,6 +27,8 @@ class PatternObservation:
     known_at: datetime
 
     def __post_init__(self):
+        if type(self.session) is not date:
+            raise ValueError("An observation session must be a trading date.")
         _require_aware(self.known_at)
 
 
@@ -69,6 +70,8 @@ class DailyBar:
     volume: Decimal
 
     def __post_init__(self):
+        if type(self.session) is not date:
+            raise ValueError("A bar session must be a trading date.")
         prices = (self.open, self.high, self.low, self.close)
         if not all(price.is_finite() and price > 0 for price in prices) or not (
             self.low <= min(self.open, self.close) and self.high >= max(self.open, self.close)
@@ -89,7 +92,7 @@ class ExecutionPolicy:
     shares: int = 1
 
     def __post_init__(self):
-        if self.holding_sessions not in (3, 5, 7):
+        if type(self.holding_sessions) is not int or self.holding_sessions not in (3, 5, 7):
             raise ValueError("The holding period must be 3, 5, or 7 sessions.")
         if type(self.shares) is not int or self.shares <= 0:
             raise ValueError("Trade size must be a positive whole number of shares.")
@@ -186,7 +189,7 @@ class ExecutionReport:
 
 def _entry_decision(
     plan: EntryPlan, session: date, opens_at: datetime, opening_price: Decimal | None,
-    completed_volumes: deque, policy: ExecutionPolicy,
+    completed_volumes: deque[Decimal | None], policy: ExecutionPolicy,
 ) -> EntryDecision:
     """Opening gate with access to the opening print and prior volumes only."""
     context = {"opening_price": opening_price}
@@ -196,7 +199,7 @@ def _entry_decision(
     elif len(completed_volumes) != LIQUIDITY_SESSIONS or None in completed_volumes:
         reason = SkipReason.INCOMPLETE_LIQUIDITY
     else:
-        average = sum(completed_volumes) / LIQUIDITY_SESSIONS
+        average = sum(volume for volume in completed_volumes if volume is not None) / LIQUIDITY_SESSIONS
         context["average_volume"] = average
         if average <= policy.min_average_volume:
             reason = SkipReason.LOW_LIQUIDITY
@@ -216,7 +219,9 @@ def _entry_decision(
     return EntryDecision(plan, session, opens_at, reason, **context)
 
 
-def _opening_exit(position: Position, session: date, price: Decimal, invalidated: bool):
+def _opening_exit(
+    position: Position, session: date, price: Decimal, invalidated: bool,
+) -> tuple[ExitReason, Decimal] | None:
     if price <= position.levels.stop:
         return ExitReason.GAP_STOP, price
     if price >= position.levels.target:
@@ -228,7 +233,7 @@ def _opening_exit(position: Position, session: date, price: Decimal, invalidated
     return None
 
 
-def _completed_bar_exit(position: Position, bar: DailyBar):
+def _completed_bar_exit(position: Position, bar: DailyBar) -> tuple[ExitReason, Decimal] | None:
     stop_hit = bar.low <= position.levels.stop
     target_hit = bar.high >= position.levels.target
     if stop_hit:
@@ -247,13 +252,14 @@ def run_execution(
     """Process one symbol on XNYS. A missing bar never supplies a fill.
 
     The simulation ends at the close on or before `through` (the last supplied
-    session by default). Open positions and timely pending plans carry forward
-    in the report without a synthetic liquidation or expiry.
+    session by default). Open positions and timely plans remain open or pending
+    in the report when the input ends.
     """
     calendar = xcals.get_calendar("XNYS")
-    prices = {}
+    prices: dict[date, DailyBar] = {}
+    previous = None
     for bar in bars:
-        if prices and bar.session <= previous or not calendar.is_session(bar.session):
+        if (previous is not None and bar.session <= previous) or not calendar.is_session(bar.session):
             raise ValueError("Price bars must be unique XNYS sessions in ascending order.")
         prices[bar.session] = bar
         previous = bar.session
@@ -264,26 +270,28 @@ def run_execution(
     if last < first:
         raise ValueError("The simulation end must be on or after the first price bar.")
 
-    queue = deque()
+    queue: deque[tuple[EntryPlan, date, datetime]] = deque()
     symbol = None
     for plan in plans:
         obs = plan.observation
         if symbol is not None and (obs.symbol != symbol or plan.known_at < queue[-1][0].known_at):
             raise ValueError("Provide plans for one symbol in known_at order.")
+        if obs.session < first:
+            raise ValueError("An observation session cannot precede the input price series.")
         if not calendar.is_session(obs.session) or obs.known_at < calendar.session_close(obs.session):
             raise ValueError("A daily observation cannot be known before its exchange session close.")
         next_session = calendar.next_session(obs.session)
         queue.append((plan, next_session.date(), calendar.session_open(next_session).to_pydatetime()))
         symbol = obs.symbol
 
-    decisions = []
-    trades = []
-    volumes = deque(maxlen=LIQUIDITY_SESSIONS)
+    decisions: list[EntryDecision] = []
+    trades: list[Trade] = []
+    volumes: deque[Decimal | None] = deque(maxlen=LIQUIDITY_SESSIONS)
     pending = None
     position = None
     invalidated = False
 
-    def receive_plans(now):
+    def receive_plans(now: datetime) -> None:
         nonlocal pending
         while queue and queue[0][0].known_at <= now:
             plan, due, opens_at = queue.popleft()
@@ -298,11 +306,11 @@ def run_execution(
                 continue
             decisions.append(EntryDecision(plan, due, plan.known_at, reason))
 
-    def fill(session, known_at, price):
+    def fill(session: date, known_at: datetime, price: Decimal) -> Fill:
         commission = policy.commission_per_fill + price * policy.shares * policy.commission_bps / BASIS_POINTS
         return Fill(session, known_at, price, policy.shares, commission)
 
-    def close_position(execution, session, known_at):
+    def close_position(execution: tuple[ExitReason, Decimal], session: date, known_at: datetime) -> None:
         nonlocal position, invalidated
         reason, price = execution
         if reason not in {ExitReason.TARGET, ExitReason.GAP_TARGET}:
@@ -322,17 +330,14 @@ def run_execution(
             if execution:
                 close_position(execution, session, opens_at)
 
-        if pending is not None and pending[1] <= session:
-            plan, due = pending
+        if pending is not None and pending[1] == session:
+            plan, _ = pending
             pending = None
-            if due < session:
-                decisions.append(EntryDecision(plan, due, opens_at, SkipReason.NO_OPENING_BAR))
-            else:
-                decision = _entry_decision(plan, session, opens_at, bar.open if bar else None, volumes, policy)
-                decisions.append(decision)
-                if decision.skip_reason is None:
-                    time_exit = calendar.session_offset(label, policy.holding_sessions - 1).date()
-                    position = Position(decision, fill(session, opens_at, decision.modeled_price), time_exit)
+            decision = _entry_decision(plan, session, opens_at, bar.open if bar else None, volumes, policy)
+            decisions.append(decision)
+            if decision.skip_reason is None:
+                time_exit = calendar.session_offset(label, policy.holding_sessions - 1).date()
+                position = Position(decision, fill(session, opens_at, decision.modeled_price), time_exit)
 
         if bar is not None and position is not None:
             execution = _completed_bar_exit(position, bar)

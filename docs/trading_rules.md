@@ -48,6 +48,7 @@ Confirmation refers to the observable daily criteria above. It does not imply th
 The following ideas are for later research and have no effect on this scanner.
 
 - Multi-timeframe confirmation, invalidation, and entry expiry using intraday data.
-- Risk and sizing rules based on the user's trading plan, plus three-to-seven-session backtesting to evaluate costs and gap risk.
+- Risk and sizing rules based on the user's trading plan. The [fixed-horizon backtesting protocol](research.md#fixed-horizon-backtesting-protocol) compares 3, 5, 7, 10, 15 and 21 trading sessions with stops, targets, invalidation, and risk limits active throughout. Holding longer never permits widening a stop or giving a losing trade extra time.
+- Adaptive exits based on continued setup validity are a separate future strategy with their own validation.
 
 The scenario calculator doesn't simulate historical fills, manage positions, or place brokerage orders.
