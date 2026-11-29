@@ -149,6 +149,11 @@ class Fill:
     price: Decimal
     shares: int
     commission: Decimal
+    reference_price: Decimal | None = None
+
+    @property
+    def slippage_cost(self) -> Decimal:
+        return abs(self.price - self.reference_price) * self.shares if self.reference_price is not None else Decimal(0)
 
 
 @dataclass(frozen=True)
@@ -321,16 +326,17 @@ def run_execution(
                 continue
             decisions.append(EntryDecision(plan, due, plan.known_at, reason))
 
-    def fill(session: date, known_at: datetime, price: Decimal) -> Fill:
+    def fill(session: date, known_at: datetime, price: Decimal, reference_price: Decimal) -> Fill:
         commission = policy.commission_per_fill + price * policy.shares * policy.commission_bps / BASIS_POINTS
-        return Fill(session, known_at, price, policy.shares, commission)
+        return Fill(session, known_at, price, policy.shares, commission, reference_price)
 
     def close_position(execution: tuple[ExitReason, Decimal], session: date, known_at: datetime) -> None:
         nonlocal position, invalidated
-        reason, price = execution
+        reason, reference_price = execution
+        price = reference_price
         if reason not in {ExitReason.TARGET, ExitReason.GAP_TARGET}:
             price *= 1 - policy.slippage_bps / BASIS_POINTS
-        trades.append(Trade(position, PositionExit(reason, fill(session, known_at, price))))
+        trades.append(Trade(position, PositionExit(reason, fill(session, known_at, price, reference_price))))
         position = None
         invalidated = False
 
@@ -352,7 +358,7 @@ def run_execution(
             decisions.append(decision)
             if decision.skip_reason is None:
                 time_exit = calendar.session_offset(label, policy.holding_sessions - 1).date()
-                position = Position(decision, fill(session, opens_at, decision.modeled_price), time_exit)
+                position = Position(decision, fill(session, opens_at, decision.modeled_price, decision.opening_price), time_exit)
 
         if bar is not None and position is not None:
             execution = _completed_bar_exit(position, bar)

@@ -178,6 +178,40 @@ class SupportBounceTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "training partition"):
                 run_support_bounce("X", [], start=date(2020, 1, 2), end=date(2023, 1, 3))
 
+    def test_warmup_supplies_formation_and_liquidity_without_pre_study_trades(self):
+        bars = synthetic_training_bars()
+        start = date(2020, 3, 30)
+        end = date(2020, 4, 8)
+        warm = run_support_bounce("WARM", bars, start=start, end=end, warmup_start=bars[0].session)
+        cold = run_support_bounce("COLD", bars, start=start, end=end)
+        self.assertGreaterEqual(warm["coverage"]["warmup_bars"], 60)
+        first = warm["comparisons"][1]["candidates"][0]
+        self.assertEqual((first.session, first.status), (start, "signal"))
+        self.assertEqual(cold["comparisons"][1]["candidates"][0].status, "warmup")
+        for comparison in warm["comparisons"]:
+            self.assertTrue(all(candidate.session >= start for candidate in comparison["candidates"]))
+            for run in comparison["runs"]:
+                decision = run["entry_decisions"][0]
+                self.assertIsNone(decision.skip_reason)
+                self.assertEqual(decision.average_volume, D(3_000_000))
+
+    def test_costs_and_unresolved_sensitivity_use_fill_references(self):
+        missed = date(2020, 3, 16)
+        bars = [bar for bar in synthetic_training_bars() if bar.session != missed]
+        run = synthetic_backtest(bars)["comparisons"][0]["runs"][0]
+        metrics = run["metrics"]
+        self.assertEqual(metrics["unresolved_trades"], 1)
+        trade = next(trade for trade in run["trades"] if trade["unobserved_sessions"])
+        self.assertEqual(trade["entry"].slippage_cost, D("0.04760"))
+        paid = sum(fill.commission for row in run["trades"] for fill in (row["entry"], row["exit"]))
+        slip = sum(fill.slippage_cost for row in run["trades"] for fill in (row["entry"], row["exit"]))
+        self.assertEqual(metrics["transaction_costs"], paid + slip)
+        at_stop = metrics["unresolved_sensitivity"]["at_stop"]
+        deeper = metrics["unresolved_sensitivity"]["five_percent_below_stop"]
+        self.assertEqual(at_stop["imputed_trades"], 1)
+        self.assertLess(deeper["net_pnl"], at_stop["net_pnl"])
+        self.assertLess(at_stop["net_pnl"], metrics["net_pnl"])
+
 
 class ExtendedExecutionTests(unittest.TestCase):
     def test_all_six_caps_count_exchange_sessions_from_the_fill(self):

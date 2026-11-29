@@ -1,6 +1,7 @@
 """Exploratory Phase 3.3A range-bound support bounces on local training data."""
 
 import argparse
+from collections import Counter
 import csv
 from dataclasses import asdict, dataclass, is_dataclass, replace
 from datetime import date, datetime
@@ -14,7 +15,7 @@ import exchange_calendars as xcals
 import pandas as pd
 
 from backtest_execution import (
-    HOLDING_CAPS, DailyBar, EntryPlan, ExecutionPolicy, ExecutionReport, Levels, PatternObservation, run_execution,
+    BASIS_POINTS, HOLDING_CAPS, DailyBar, EntryPlan, ExecutionPolicy, ExecutionReport, Levels, PatternObservation, run_execution,
 )
 from range_detection import RangeMetrics, RangeRules, Zone, assess_range, review_support
 from trade_setups import SetupRules, TradeLevels, _range_setup, _retain_broken_reference
@@ -63,7 +64,7 @@ def _levels(levels: TradeLevels) -> Levels:
 
 
 def _formation_ledger(
-    symbol: str, tape: list[DailyBar], sessions: pd.DatetimeIndex, lookback: int,
+    symbol: str, tape: list[DailyBar], sessions: pd.DatetimeIndex, lookback: int, start: date,
 ) -> tuple[list[Candidate], list[RangeObservation]]:
     if not tape:
         return [], []
@@ -84,15 +85,18 @@ def _formation_ledger(
 
     for i, label in enumerate(sessions):
         session = label.date()
+        in_study = session >= start
         known_at = calendar.session_close(label).to_pydatetime()
         if not available[i]:
             consecutive = 0
             previous = None
-            candidates.append(Candidate(session, known_at, "unavailable", "No tradable daily bar."))
+            if in_study:
+                candidates.append(Candidate(session, known_at, "unavailable", "No tradable daily bar."))
             continue
         consecutive += 1
         if consecutive < lookback:
-            candidates.append(Candidate(session, known_at, "warmup", f"Need {lookback} consecutive tradable sessions."))
+            if in_study:
+                candidates.append(Candidate(session, known_at, "warmup", f"Need {lookback} consecutive tradable sessions."))
             continue
 
         # Legacy pivot confirmation and support review see only this completed window.
@@ -110,11 +114,12 @@ def _formation_ledger(
             prior_session, prior = previous
             ceiling = prior.resistance.high
             width = prior.resistance.center - prior.support.center
-            if ceiling - RESISTANCE_PROXIMITY * width <= close <= ceiling:
+            if in_study and ceiling - RESISTANCE_PROXIMITY * width <= close <= ceiling:
                 observations.append(RangeObservation("resistance_proximity", session, known_at, prior_session, close, ceiling))
             if close < prior.support.low:
                 broken_support = prior.support
-                observations.append(RangeObservation("support_breakdown", session, known_at, prior_session, close, broken_support.low))
+                if in_study:
+                    observations.append(RangeObservation("support_breakdown", session, known_at, prior_session, close, broken_support.low))
                 review = review_support(window, broken_support, scan_rules, reference="Prior close range")
                 assessment = _retain_broken_reference(assessment, review)
 
@@ -122,6 +127,8 @@ def _formation_ledger(
         previous = (session, metrics) if (
             metrics is not None and assessment.status != "Reject" and metrics.support.low <= close <= metrics.resistance.high
         ) else None
+        if not in_study:
+            continue
         setup = _range_setup(assessment, close, setup_rules, scan_rules.watch_below_pct)
         status = setup.status.lower()
         plan = None
@@ -140,24 +147,54 @@ def _formation_ledger(
     return candidates, observations
 
 
-def _summarize(report: ExecutionReport | None, trades: list[dict], signals: int) -> dict:
+def _summarize(report: ExecutionReport | None, trades: list[dict], signals: int, policy: ExecutionPolicy) -> dict:
     scored = [row for row in trades if not row["unobserved_sessions"]]
     net = [row["net_pnl"] for row in scored]
     gross = sum((row["gross_pnl"] for row in scored), Decimal(0))
-    gains = sum((value for value in net if value > 0), Decimal(0))
-    losses = -sum((value for value in net if value < 0), Decimal(0))
+    winners = [value for value in net if value > 0]
+    losers = [value for value in net if value < 0]
+    gains = sum(winners, Decimal(0))
+    losses = -sum(losers, Decimal(0))
     fills = sum(decision.skip_reason is None for decision in report.decisions) if report else 0
     realized_r = [row["realized_r"] for row in scored]
+    unresolved_positions = [item for item in (report.open_position, report.unresolved_exit.position if report.unresolved_exit else None) if item] if report else []
+    actual_fills = [row[key] for row in trades for key in ("entry", "exit")] + [item.entry for item in unresolved_positions]
+    uncertain = [(row["entry"], row["frozen_levels"]) for row in trades if row["unobserved_sessions"]]
+    uncertain.extend((position.entry, position.levels) for position in unresolved_positions)
+    commissions = sum((item.commission for item in actual_fills), Decimal(0))
+    slippage = sum((item.slippage_cost for item in actual_fills), Decimal(0))
+    sensitivity = {}
+    for name, gap_factor in (("at_stop", Decimal(1)), ("five_percent_below_stop", Decimal("0.95"))):
+        adjustments = []
+        for entry, levels in uncertain:
+            price = levels.stop * gap_factor * (1 - policy.slippage_bps / BASIS_POINTS)
+            fee = policy.commission_per_fill + price * entry.shares * policy.commission_bps / BASIS_POINTS
+            adjustments.append((price - entry.price) * entry.shares - entry.commission - fee)
+        combined = net + adjustments
+        sensitivity[name] = {
+            "imputed_trades": len(adjustments), "imputed_net_pnl": sum(adjustments, Decimal(0)),
+            "net_pnl": sum(combined) if combined else None,
+            "net_expectancy": sum(combined) / len(combined) if combined else None,
+        }
     return {
         "signals": signals, "fills": fills,
         "skips": sum(decision.skip_reason is not None for decision in report.decisions) if report else 0,
         "closed_trades": len(trades), "scored_trades": len(scored), "unscored_trades": len(trades) - len(scored),
         "gross_pnl": gross if scored else None, "net_pnl": sum(net) if scored else None,
         "win_rate": Decimal(sum(value > 0 for value in net)) / len(scored) if scored else None,
+        "winning_trades": len(winners), "losing_trades": len(losers),
+        "average_winner": gains / len(winners) if winners else None,
+        "average_loser": -losses / len(losers) if losers else None,
         "average_realized_r": sum(realized_r) / len(scored) if scored else None,
         "net_expectancy": sum(net) / len(scored) if scored else None,
         "profit_factor": gains / losses if losses else None,
+        "average_holding_sessions": Decimal(sum(row["holding_sessions"] for row in scored)) / len(scored) if scored else None,
         "signal_to_fill_rate": Decimal(fills) / signals if signals else None,
+        "skipped_by_reason": dict(Counter(decision.skip_reason for decision in report.decisions if decision.skip_reason is not None)) if report else {},
+        "exits_by_reason": dict(Counter(row["exit_reason"] for row in trades)),
+        "unresolved_trades": len(uncertain),
+        "commissions_paid": commissions, "slippage_cost": slippage, "transaction_costs": commissions + slippage,
+        "unresolved_sensitivity": sensitivity,
     }
 
 
@@ -185,18 +222,24 @@ def _trade_rows(report: ExecutionReport | None, available: set[date]) -> list[di
 
 def run_support_bounce(
     symbol: str, bars: Iterable[DailyBar], *, start: date, end: date,
-    policy: ExecutionPolicy = ExecutionPolicy(),
+    policy: ExecutionPolicy = ExecutionPolicy(), warmup_start: date | None = None,
 ) -> dict:
     """Compare one symbol using only supplied training dates and fixed legacy thresholds."""
     sessions = _training_sessions(start, end)
+    tape_start = warmup_start or start
+    if tape_start > start:
+        raise ValueError("Warm-up must start on or before the study start.")
+    formation_sessions = xcals.get_calendar("XNYS").sessions_in_range(tape_start, end)
+    expected_input = {label.date() for label in formation_sessions}
     expected = {label.date() for label in sessions}
-    selected = [bar for bar in bars if start <= bar.session <= end]
+    selected = [bar for bar in bars if tape_start <= bar.session <= end]
     dates = [bar.session for bar in selected]
-    if dates != sorted(set(dates)) or any(session not in expected for session in dates):
+    if dates != sorted(set(dates)) or any(session not in expected_input for session in dates):
         raise ValueError(f"{symbol}: bars must have unique, ascending XNYS session dates.")
     # A zero-volume placeholder does not establish that an opening print exists.
     tape = [bar for bar in selected if bar.volume > 0]
     available = {bar.session for bar in tape}
+    training_bars = len(available & expected)
     absent = sorted(expected - available)
     policy = replace(
         policy, min_average_volume=Decimal(RangeRules().min_average_volume),
@@ -204,14 +247,14 @@ def run_support_bounce(
     )
     comparisons = []
     for lookback in FORMATION_LOOKBACKS:
-        candidates, observations = _formation_ledger(symbol, tape, sessions, lookback)
+        candidates, observations = _formation_ledger(symbol, tape, formation_sessions, lookback, start) if training_bars else ([], [])
         plans = [candidate.plan for candidate in candidates if candidate.plan is not None]
         runs = []
         for cap in HOLDING_CAPS:
             run = run_execution(tape, plans, policy=replace(policy, holding_sessions=cap), through=end) if plans else None
             trades = _trade_rows(run, available)
             runs.append({
-                "holding_cap": cap, "metrics": _summarize(run, trades, len(plans)), "trades": trades,
+                "holding_cap": cap, "metrics": _summarize(run, trades, len(plans), policy), "trades": trades,
                 "entry_decisions": run.decisions if run else (),
                 "pending_plan": run.pending_plan if run else None,
                 "open_position": run.open_position if run else None,
@@ -222,13 +265,14 @@ def run_support_bounce(
             "formation_lookback": lookback, "complete_formation_windows": formation_windows,
             "candidates": candidates, "observations": observations, "runs": runs,
         })
-    coverage_status = "no_training_bars" if not available else "insufficient_contiguous_history" if not any(
+    coverage_status = "no_training_bars" if not training_bars else "insufficient_contiguous_history" if not any(
         comparison["complete_formation_windows"] for comparison in comparisons
     ) else "partial_calendar_coverage" if absent else "complete_calendar_coverage"
     return {
         "symbol": symbol, "coverage": {
-            "status": coverage_status, "calendar_sessions": len(sessions), "tradable_bars": len(available),
-            "unavailable_sessions": absent, "zero_volume_sessions": [bar.session for bar in selected if not bar.volume],
+            "status": coverage_status, "calendar_sessions": len(sessions), "tradable_bars": training_bars,
+            "warmup_bars": len(available - expected), "unavailable_sessions": absent,
+            "zero_volume_sessions": [bar.session for bar in selected if not bar.volume and bar.session >= start],
             "training_tape_sha256": sha256(json.dumps(tape, default=_json_value).encode()).hexdigest() if tape else None,
         },
         "comparisons": comparisons,
@@ -263,6 +307,9 @@ def build_study(manifest: Path, policy: ExecutionPolicy = ExecutionPolicy()) -> 
     spec = json.loads(manifest.read_text(encoding="utf-8"))
     start, end = date.fromisoformat(spec["start"]), date.fromisoformat(spec["end"])
     _training_sessions(start, end)
+    warmup_start = date.fromisoformat(spec.get("warmup_start", spec["start"]))
+    if warmup_start > start:
+        raise ValueError("Warm-up must start on or before the study start.")
     symbols = []
     seen: set[str] = set()
     for security in spec["securities"]:
@@ -275,16 +322,19 @@ def build_study(manifest: Path, policy: ExecutionPolicy = ExecutionPolicy()) -> 
         bars = []
         if path:
             try:
-                bars, issues = _read_csv(manifest.parent / path, start, end)
+                csv_path = manifest.parent / path
+                if security.get("sha256") and sha256(csv_path.read_bytes()).hexdigest() != security["sha256"]:
+                    raise ValueError(f"{symbol}: CSV checksum differs from the source manifest.")
+                bars, issues = _read_csv(csv_path, warmup_start, end)
             except OSError as error:
                 issues = [{"reason": error.strerror or str(error)}]
-        result = run_support_bounce(symbol, bars, start=start, end=end, policy=policy)
+        result = run_support_bounce(symbol, bars, start=start, end=end, policy=policy, warmup_start=warmup_start)
         result["source"] = security
         result["coverage"]["input_issues"] = issues
         symbols.append(result)
     return {
         "status": "exploratory", "dataset": spec["dataset"], "legacy_baseline": BASELINE,
-        "training_start": start, "training_end": end,
+        "training_start": start, "training_end": end, "warmup_start": warmup_start, "vendor": spec.get("vendor"),
         "formation_rules": asdict(RangeRules()), "range_plan_rules": asdict(SetupRules()),
         "resistance_proximity_width_fraction": RESISTANCE_PROXIMITY,
         "execution_costs": {key: getattr(policy, key) for key in ("slippage_bps", "commission_bps", "commission_per_fill", "shares")},

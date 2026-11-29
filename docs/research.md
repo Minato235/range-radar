@@ -12,7 +12,7 @@ A dense cluster of touches may be sensitive to the chosen lookback, pivot spacin
 - Zones are reconstructed from the selected window and can move as the window rolls. A pivot needs later completed bars for confirmation. Testing historical decisions with pivots or zones assembled from future data would introduce look-ahead bias.
 - Current S&P 500 membership is not a point-in-time historical universe. Using it to evaluate earlier signals can omit past constituents and introduce survivorship or selection bias.
 - Yahoo bars can arrive late, have gaps, or be revised. Splits, dividends, and other events can alter how a historical price series should be interpreted. Reported share volume is not a measure of execution quality.
-- Range Radar has no measured strategy performance. Before testing a strategy, define entries, exits, costs, and gap behavior in advance, and reserve time-ordered out-of-sample data. Keep transaction costs and unfilled setups visible in the analysis.
+- The support-bounce study provides descriptive training statistics. Define entries, exits, costs, and gap behavior before testing, and reserve time-ordered out-of-sample data. Keep transaction costs and unfilled setups visible in the analysis.
 
 ## Fixed-horizon backtesting protocol
 
@@ -72,7 +72,27 @@ mkdir -p artifacts
 PYTHONPATH=tests .venv/bin/python -B -c 'from pathlib import Path; from support_bounce import write_study; from test_support_bounce import synthetic_backtest; write_study({"status": "exploratory", "dataset": "synthetic acceptance fixture", "symbols": [synthetic_backtest()]}, Path("artifacts/support-bounce-synthetic.json"))'
 ```
 
-A future local manifest can reference a `bars_csv` for each security with ascending, unique XNYS dates and columns `session,open,high,low,close,volume`. The CLI accepts only a 2016–2020 evaluation interval and parses price values only for dates inside it. Reported fees are configurable with `--commission-bps`, `--commission-per-fill`, and `--slippage-bps`. The ledger fingerprints the normalized training input. Synthetic examples exercise mechanics and represent fictional prices.
+A local manifest can reference a `bars_csv` for each security with ascending, unique XNYS dates and columns `session,open,high,low,close,volume`. The CLI accepts a 2016–2020 evaluation interval and an optional earlier `warmup_start`. Warm-up bars seed the range and prior-session volume without generating candidates or orders. Reported fees are configurable with `--commission-bps`, `--commission-per-fill`, and `--slippage-bps`. The ledger fingerprints the input. Synthetic examples exercise mechanics and represent fictional prices.
+
+## Phase 3.3A.1 real historical run
+
+The exploratory run covers AAPL, AMZN, NVDA, MSFT, JPM, KO, XOM, WMT, INTC, AMD and SPY. Each has 1,259 training sessions and 106 warm-up sessions, with no missing XNYS sessions or invalid OHLCV rows. The cache manifest preserves retrieval timestamps, request options, source metadata, corporate actions and CSV digests. Validation and test periods remain reserved. The chosen continuing listings cannot measure the effects of delistings or reconstruct historical S&P 500 membership.
+
+Signals use completed daily bars. Entries use the next session's open with the existing eligibility, liquidity and reward-to-risk checks. The run used the existing one-share, 5 basis points slippage and zero commission assumptions. The last 30 sessions are reserved for managing any open trades. Each ticker runs independently. The summary pools ten stocks' trade observations and reports SPY separately as a strategy on the ETF.
+
+Yahoo reports split-normalized OHLC even with `auto_adjust=False`. The runner uses those OHLC fields, retains adjusted close and action records for audit, and excludes cash distributions from price P/L. The 4-for-1 AAPL split is the only split recorded in the downloaded interval. Every reported 20-session average volume clears two million shares. A cross-check that reversed published split factors for AAPL, AMZN, NVDA and WMT found five 2016 AMZN sessions at or below the cutoff. Both formation rules already rejected those dates. Reported volume is the modeled input, and the cross-check is not an independent verification of historical share counts. [Yahoo adjustment conventions](https://help.yahoo.com/kb/SLN28256.html) · [Apple split announcement](https://www.apple.com/newsroom/2020/07/apple-reports-third-quarter-results/) · [yfinance history parameters](https://ranaroussi.github.io/yfinance/reference/api/yfinance.Ticker.history.html)
+
+The report includes sensitivities that book an unresolved or unscored trade at the frozen stop or 5% below it, including modeled fees and slippage. There were no such trades, so neither scenario changed any result.
+
+Run these commands from the project root. Keep the recorded snapshot to reproduce the exact results. Running the fetch on a different date may return revised history.
+
+```sh
+.venv/bin/python -B research/fetch_support_bounce.py
+.venv/bin/python -B -m support_bounce --manifest research/.cache/yahoo_support_bounce_2016_2020/manifest.json --output artifacts/support-bounce-real-ledger.json
+.venv/bin/python -B research/report_support_bounce.py artifacts/support-bounce-real-ledger.json
+```
+
+The download writes only to `research/.cache/yahoo_support_bounce_2016_2020/`. The report, ledger, 12-configuration table, per-symbol breakdown, coverage and example-trade CSVs are generated in `artifacts/`. Git ignores both directories.
 
 ## Trading education and papers
 
