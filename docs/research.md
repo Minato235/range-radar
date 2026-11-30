@@ -407,6 +407,39 @@ Keep the public repository limited to loaders, validation code, synthetic fixtur
 
 The pilot verified that calendar-aware bars can be constructed from actual history. It did not establish complete SIP coverage of the frozen universe, including terminated listings, or realistic intraday limit execution. A full venue and identity audit with an authenticated, bounded 2016–2022 feed is the remaining prerequisite for meaningful strategy research.
 
+## Phase 3.4B.2 Alpaca historical intraday data pilot
+
+**Authenticated historical SIP access worked with the supplied paper credentials.** Git ignored `.env`, the index had no entry for it, and no reachable history for that path was found. The pilot made read-only requests to `data.alpaca.markets/v2/stocks/bars` with explicit `feed=sip`. It captured 41 dated requests across 66 response pages, including 12 paginated requests. The rate-limit header reported 200 requests per minute. The latest requested session was December 30, 2022. [Historical bars API](https://docs.alpaca.markets/us/reference/stockbars) · [SIP access FAQ](https://docs.alpaca.markets/us/docs/market-data-faq)
+
+### Coverage and session boundaries
+
+AAPL, MSFT, AMD, BMY and SLB returned bars on 12 sampled sessions spanning every year from 2016 through 2022, with three early closes and one documented circuit-breaker day. Against the half-open XNYS minute grid, **20,622 of 20,700 scheduled core slots had bars (99.62%)**, and **55 of 60 symbol-sessions were complete**. All observed core bars had positive, ordered OHLC and positive volume. The parser checked timestamps for bounds, duplicates and order. All 78 absent slots fell on March 9, 2020. AAPL, MSFT, AMD and BMY had a shared 09:35–09:48 ET gap near the market-wide halt. SLB had gaps at 09:33–09:50 and 10:02–10:05 ET. The minute data alone cannot establish the cause of the later SLB gap. [NYSE circuit-breaker study](https://www.nyse.com/publicdocs/nyse/markets/nyse/Report_of_the_Market-Wide_Circuit_Breaker_Working_Group.pdf)
+
+All 15 early-close symbol-sessions contained 210 core minutes. The 09:30–13:00 ET session yielded a single 210-minute four-hour stub. Normal sessions yielded a 240-minute bar and a 150-minute stub. Rollups conserved observed volume and the audit marked incomplete parents on the halt day. A bar timestamped exactly at the scheduled close appeared in 55 of 60 symbol-sessions and stayed outside the core grid. This audit records that boundary row separately because its OHLCV alone cannot identify eligible auction prints.
+
+| Native Alpaca interval | Matches against complete minute rollups on the vendor's grid | Native intervals crossing a core-session boundary |
+| --- | ---: | ---: |
+| 15 minutes | 530/530 | 0 |
+| 1 hour | 120/120 | 25 |
+| 4 hours | 15/15 | 50 |
+
+The comparisons covered five dates and used OHLCV. Native hour bars used clock hours. The four-hour grid shifted relative to New York market time between daylight and standard time. For example, native intervals began at 08:00 and 12:00 ET on July 3, 2019, and at 07:00, 11:00 and 15:00 ET on November 25, 2020. Use minutes to construct consistent 09:30-anchored parents.
+
+Alpaca daily OHLCV and half-open core-minute OHLCV matched in **zero of 25** comparisons. High and low matched in all 25, but core-minute volume was **5.6–38.0% lower** than the daily bar. Adding the whole minute stamped at the close still yielded zero exact OHLCV matches. Alpaca documents separate minute and daily trade-eligibility rules. The pilot leaves the contribution of individual rules and trades unresolved. Price-level and liquidity checks should use an explicitly documented session and aggregation policy. [Alpaca bar calculation FAQ](https://docs.alpaca.markets/us/docs/market-data-faq)
+
+### Corporate actions and listing history
+
+- **AAPL split.** On August 28, 2020, all 390 paired split-adjusted core minutes had exactly four times raw volume and OHLC within half a cent of raw price divided by four. Exact equality failed before the split because of rounding. On August 31, all 390 paired minutes matched raw OHLCV exactly. Keep raw prices and dated split factors for a reproducible execution basis. [Apple split record](https://investor.apple.com/dividend-history/default.aspx)
+- **Ticker change.** Querying META with `asof=2022-06-09` returned the same 390 core minutes for June 8 as the explicit FB query. The June 9 META session also returned 390. Use dated symbol mappings and verify continuations on each affected security. [Meta ticker-change notice](https://www.sec.gov/Archives/edgar/data/1326801/000132680122000070/may312022-exhibit991.htm) · [Alpaca as-of semantics](https://docs.alpaca.markets/us/reference/stockbars)
+- **Original listings.** BCR returned 273 of 390 core minute slots on December 28, 2017. XEC returned 388 of 390 on September 30, 2021 and zero bars on October 1, consistent with the documented listing termination. WBA returned all 390 slots on December 30, 2022. These are sampled recoveries of previously unavailable names. For an active listing, a missing slot can represent either a lack of qualifying trades or a feed gap. [BCR merger filing](https://www.sec.gov/Archives/edgar/data/9892/000119312517383532/d489045d8k.htm) · [XEC merger filing](https://www.sec.gov/Archives/edgar/data/1168054/000110465921122062/tm2129003d1_8k.htm)
+
+The pilot supports Alpaca SIP as a candidate for a broader research archive. Coverage of the whole frozen universe and continuous histories remains unverified. Native daily bars require a separate reconciliation policy, and minute OHLCV leaves sub-minute sequencing and limit-order priority unresolved. Vendor payloads stay in the ignored research cache. The local audit contains summary measurements, query bounds and file digests.
+
+```sh
+# Recompute the audit from the local snapshots without authenticating.
+.venv/bin/python -B -m research.alpaca_intraday_pilot --offline
+```
+
 ## Trading education and papers
 
 - [Charles Schwab, Use Support and Resistance to Read Stock Charts](https://www.schwab.com/learn/story/use-support-and-resistance-to-read-stock-charts) introduces support and resistance with stock chart examples.
