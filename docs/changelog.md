@@ -9,6 +9,10 @@
 - Added summary cards, sortable tables with signed-value colors and a sticky header, and optional bar charts to the saved research reports in the Backtesting journal. The saved reports and their figures are unchanged.
 - Moved the comments out of the research reproduction commands so each block can be pasted into zsh. See [Research dashboard](research.md#research-dashboard).
 
+## November 30 2026
+
+- Added the preregistered Phase 3.4A.2 training-only range-integrity comparison. It preserves and verifies the approved baseline, tests fixed selling-pressure, support-recovery and risk-level arms across every existing formation, holding cap, execution and cost sensitivity, and reports paired date-block uncertainty with Holm adjustment. The scanner, execution engine, frontend and live cache are unchanged. See [Phase 3.4A.2 range integrity improvement](research.md#phase-3-4a-2-range-integrity-improvement).
+
 ## November 29 2026
 
 - Replaced the React Backtesting placeholder with a read-only historical research dashboard. Added strategy and configuration comparisons, trade search, all 20 diagnostic charts, sensitivity and coverage views, and a research journal with verification records. The local publication command indexes approved artifacts. See [Research dashboard](research.md#research-dashboard).

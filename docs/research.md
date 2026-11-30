@@ -319,6 +319,28 @@ Reproduce from the project root after the support-bounce and India studies:
 .venv/bin/python -B research/report_trend_filter.py artifacts/trend-filter-us-ledger.json artifacts/trend-filter-india-ledger.json
 ```
 
+## Phase 3.4A.2 range integrity improvement
+
+The [frozen preregistration](range_integrity_preregistration.md) defines eight training-only arms before replay: the unchanged approved baseline, a recent-selling-pressure filter, a small-bullish-or-hammer recovery filter, a two-by-two comparison of formula or structure stops and resistance-floor or resistance-center targets using a nearer entry band, and one combined arm. Relative volume is context only. Every completed signal remains a next-session order, the execution engine prevents another position in the same stock while one is open, and levels never change after entry.
+
+The runner consumes only approved Phase 3.4A plans and digest-matched saved bars. It requires exact reproduction of the approved baseline plans, decisions, trades and metrics before evaluating an experimental arm. The report preserves both formations, all six holding caps, opening and limit execution, all approved transaction-cost scenarios and the sensitivity that excludes inferred intraday limit fills. Net realized R is also shown at a fixed hypothetical $100 risk per trade. Joint 42-session date blocks provide paired arm-minus-baseline intervals, and one Holm family covers 336 expectancy and mean-R comparisons. Configurations are not pooled as independent samples.
+
+Across the two formations there were 1,379 approved signal occurrences and 1,229 distinct symbol-dates. The pressure rule marked 680 occurrences, including 177 with range quality of at least 85. It rejected SLB on April 30 as intended, but also rejected the three approved BMY February reference occurrences that the trader considered valid. The filter therefore did not distinguish those examples reliably and reduced 60-session/five-session opening expectancy from −$0.09 to −$0.23 per trade.
+
+The support-recovery rule retained 133 signal occurrences and 124 distinct symbol-dates. In the 60-session/five-session opening cell, its 36 trades had 41.7% wins, 0.57 mean net realized R, $0.64 one-share net expectancy and a 1.73 profit factor. Net expectancy remained $0.07 under the high-cost scenario and $0.29 after removing BA, the largest positive contributor. It was positive in 22 of 24 primary cells at baseline costs, 11 at high costs and 21 after excluding each cell's largest contributor. However, the reference paired 95% expectancy interval was −$0.03 to $1.48, every adjusted p-value was 1.0, and no expectancy or mean-R comparison survived the full Holm family. The combined arm was too sparse for interval estimation in the reference cell. Structure-based risk variants were positive at baseline costs in that cell but negative at high costs.
+
+The March 11–12 and March 19–26 SLB dates were not approved support-bounce signals. Their 60-session rolling assessments showed broken support or weak containment/trend, so they appear in the visual diagnostic but were not admitted retrospectively. These results identify the simple recovery shape as a possible prospectively frozen validation candidate, not an approved strategy change. No improvement is statistically meaningful after costs, conservative execution, contributor exclusion and multiplicity adjustment. Validation and holdout data remain untouched.
+
+Run from the project root using only existing local artifacts:
+
+```sh
+.venv/bin/python -B -m research.range_integrity_study --manifest research/.cache/yahoo_expanded_support_2016_2020/manifest.json --approved artifacts/expanded-support-ledger.json --output artifacts/range-integrity-ledger.json
+PYTHONPATH=. .venv/bin/python -B research/report_range_integrity.py artifacts/range-integrity-ledger.json
+PYTHONPATH=. .venv/bin/python -B research/range_integrity_review.py --ledger artifacts/range-integrity-ledger.json --manifest research/.cache/yahoo_expanded_support_2016_2020/manifest.json --output artifacts/range-integrity-review.html
+```
+
+The generated Markdown report, configuration, stock, sector, year, rejection, concentration, uncertainty, signal, trade and distinct-entry CSVs, and nine-chart offline Plotly review remain local research artifacts.
+
 ## Trading education and papers
 
 - [Charles Schwab, Use Support and Resistance to Read Stock Charts](https://www.schwab.com/learn/story/use-support-and-resistance-to-read-stock-charts) introduces support and resistance with stock chart examples.
