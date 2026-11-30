@@ -65,6 +65,7 @@ def _levels(levels: TradeLevels) -> Levels:
 
 def _formation_ledger(
     symbol: str, tape: list[DailyBar], sessions: pd.DatetimeIndex, lookback: int, start: date,
+    *, signal_metrics: dict[date, RangeMetrics] | None = None,
 ) -> tuple[list[Candidate], list[RangeObservation]]:
     if not tape:
         return [], []
@@ -139,6 +140,8 @@ def _formation_ledger(
             else:
                 status = "signal"
                 plan = EntryPlan(PatternObservation(symbol, setup.pattern, session, known_at), _levels(setup.levels), known_at)
+                if signal_metrics is not None and metrics is not None:
+                    signal_metrics[session] = metrics
         candidates.append(Candidate(
             session, known_at, status, reason, metrics.quality if metrics else None,
             setup.support_review.state if setup.support_review else None, setup.confirmation, plan,

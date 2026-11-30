@@ -161,6 +161,12 @@ Let `W` be the dollar distance between the support and resistance midpoints. Buf
 
 Automatic prices must satisfy `0 < stop < entry_low ≤ entry_high < target`. Reward-to-risk is `(target − default entry) / (default entry − stop)` and must reach the configured minimum. Invalid geometry or insufficient reward-to-risk rejects the automatic setup and suppresses its entry, target, and stop. The stop is a hypothetical exit price. A completed close strictly below the invalidation boundary invalidates the setup. Manual simulator edits remain available and do not change pattern status, reference bands or invalidation.
 
+## Support-bounce reversal confirmation
+
+The research variant starts with an eligible legacy support-bounce signal, including its approved near-support entry band. Require the immediately preceding XNYS candle to close below its own open. The completed signal candle must close above its own open and **strictly above the preceding candle's high**. Equal closes, dojis and missing preceding candles fail the rule. The rule adds a single gate at the existing signal time. The original plan, including its entry band and frozen levels, goes to the same next-session opening-only execution model.
+
+Trade characteristics use the signal-time range fit, with confirmed pivot touches counted separately for each zone. Let `W` be the difference between resistance and support midpoints. Entry distance from support is `100 × (modeled fill − support floor) / W`. Planned reward-to-risk at the signal uses the existing reference price within the entry band. Fill-adjusted planned R is `(target − modeled fill) / (modeled fill − stop)`. Realized R uses the net outcome divided by the original filled position's risk. See the [training protocol and subgroup definitions](research.md#phase-3-3d-1-support-and-resistance-research).
+
 ## Direct resistance breakout research
 
 The training runner tests 40- and 60-session formations under the same range qualification rules. It uses the immediately preceding XNYS session's completed window, including confirmed pivots, structural quality, liquidity and support integrity. That preceding close must lie within the qualified range's outer edges. A gap in the daily data restarts formation.

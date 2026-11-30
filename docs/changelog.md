@@ -2,6 +2,7 @@
 
 ## November 29 2026
 
+- Added a training-only bullish reversal gate and signal-time range characteristics for the support-bounce study. The comparison preserves the approved plans and opening-only execution and reports descriptive subgroup counts and P/L concentration. See [Phase 3.3D.1 support and resistance research](research.md#phase-3-3d-1-support-and-resistance-research).
 - Added the optional one-session limit-order experiment for all three research strategies. The default opening-only replay matches the approved ledgers. The experiment reports trade-through and gap decisions, intraday execution uncertainty, and conservative sensitivities. See [Phase 3.3D alternative entry execution](research.md#phase-3-3d-alternative-entry-execution).
 - Added the training-only breakout retest study with the existing eight-session recovery rules and opening-only execution. Added rejection funnels, a read-only direct-breakout audit and a three-strategy comparison. See [Phase 3.3C breakout retest study](research.md#phase-3-3c-breakout-retest-study).
 - Added a training-only direct resistance breakout study on the saved Phase 3.3A.1 snapshot. Reused the existing replay breakout formulas and the next-open execution engine. Added 12 baseline configurations, higher cost scenarios and a comparison with the approved support-bounce ledger. See [Phase 3.3B direct breakout study](research.md#phase-3-3b-direct-breakout-study).

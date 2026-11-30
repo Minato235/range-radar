@@ -143,6 +143,34 @@ Run from the project root against the same saved snapshot and approved ledgers.
 
 The generated report includes all strategy, lookback, horizon, and policy comparisons. The CSVs contain the execution metrics, distinct entries, and opportunities paired with their opening-only skip reasons. SPY stays separate from the ten-stock trade statistics. The daily-low adverse range is a bar-based envelope. It can include price movement before an intraday entry or after a same-day exit.
 
+## Phase 3.3D.1 support and resistance research
+
+The candle rule is specified before evaluation. The previous completed XNYS candle must be bearish and the current eligible support-bounce signal candle must be bullish and close strictly above the preceding high. Apply the gate only to previously eligible support-bounce plans. Keep the original entry band, quality, liquidity and risk gates, levels, execution costs, and next-open-only execution. Replay each symbol independently with the same 40- and 60-session formations and 3-, 5-, 7-, 10-, 15-, and 21-session holding caps. Use the saved 2016–2020 snapshot and the approved ledger. SPY remains separate from the equity trade statistics.
+
+Compute all range features as of the original signal's completed candle. Use fixed descriptive bins independent of outcomes:
+
+| Measure | Subgroups |
+| --- | --- |
+| Support and resistance touches, separately | 2, 3, or 4+ |
+| Range quality | 65–74, 75–84, or 85–100 |
+| Range width as a percentage of the midpoint | Below 8%, 8% to below 15%, or 15% and above |
+| Modeled entry distance from the selected support floor, as a percentage of formation width | Below 5%, 5% to below 10%, or 10% and above |
+| Fill-adjusted planned reward-to-risk | Below 2R, 2R to below 3R, or 3R and above |
+| Net trade outcome | Win, loss, or breakeven |
+
+Report sample counts, mean feature values, net P/L, mean realized R, and each subgroup's share of positive net trade dollars and absolute negative net trade dollars in the same configuration. Also report the largest winning symbol's share within each subgroup. Empty ratios are undefined. Dollar values use one split-normalized share and exclude cash distributions. The same eligible signal or filled position can recur across lookbacks and holding caps. Subgroups describe the sample and are never used to select thresholds.
+
+The 40-session formation retained two of 73 equity signals. The 60-session formation retained one of 95. All three confirmed signals were AMD. Two opened above their entry caps, and one failed the 1.5 reward-to-risk check at its modeled open. The confirmation arm produced no fills at any holding cap. The [original support-bounce study](research.md#phase-3-3a-1-real-historical-run) supplies the trade outcomes for the descriptive subgroup analysis.
+
+Run from the project root using the saved manifest and approved ledger.
+
+```sh
+.venv/bin/python -B -m research.support_reversal_study --manifest research/.cache/yahoo_support_bounce_2016_2020/manifest.json --approved artifacts/support-bounce-real-ledger.json --output artifacts/support-reversal-ledger.json
+.venv/bin/python -B research/report_support_reversal.py artifacts/support-reversal-ledger.json
+```
+
+The runner verifies source hashes and reproduces the original signal plans when collecting signal-time range features. The report includes baseline and reversal results for all 12 cells, per-stock results, every trade's features, and subgroup sample sizes and P/L concentration. These are exploratory training comparisons. Validation and the final holdout remain reserved.
+
 ## Trading education and papers
 
 - [Charles Schwab, Use Support and Resistance to Read Stock Charts](https://www.schwab.com/learn/story/use-support-and-resistance-to-read-stock-charts) introduces support and resistance with stock chart examples.
