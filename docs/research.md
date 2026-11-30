@@ -341,6 +341,19 @@ PYTHONPATH=. .venv/bin/python -B research/range_integrity_review.py --ledger art
 
 The generated Markdown report, configuration, stock, sector, year, rejection, concentration, uncertainty, signal, trade and distinct-entry CSVs, and nine-chart offline Plotly review remain local research artifacts.
 
+## Phase 3.4A.3 independent support-recovery validation
+
+The [frozen validation protocol](support_recovery_validation_protocol.md) applies the approved support-bounce baseline and the unchanged Phase 3.4A.2 recovery gate to 2021–2022. The primary test measures the paired change in mean net realized R for a 60-session formation, five-session hold cap and opening-only fills. Other base-cost combinations form the secondary family. The report includes higher-cost replays, a replay excluding intraday limit fills, shared date-block intervals, contributor exclusions, and an audit of missing data, corporate actions and historical membership. The final holdout is reserved.
+
+The price snapshot lives in a separate research cache. Skip the download command when the saved validation manifest exists. Exact reproducibility requires this snapshot and the archived training cache.
+
+```sh
+mkdir -p artifacts/support-recovery-validation
+.venv/bin/python -B -m research.fetch_support_recovery_validation
+.venv/bin/python -B -m research.support_recovery_validation --output artifacts/support-recovery-validation/ledger.json
+PYTHONPATH=. .venv/bin/python -B research/report_support_recovery_validation.py artifacts/support-recovery-validation/ledger.json --output artifacts/support-recovery-validation
+```
+
 ## Trading education and papers
 
 - [Charles Schwab, Use Support and Resistance to Read Stock Charts](https://www.schwab.com/learn/story/use-support-and-resistance-to-read-stock-charts) introduces support and resistance with stock chart examples.

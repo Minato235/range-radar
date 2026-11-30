@@ -70,11 +70,12 @@ def _formation_ledger(
     symbol: str, tape: list[DailyBar], sessions: pd.DatetimeIndex, lookback: int, start: date,
     *, signal_metrics: dict[date, RangeMetrics] | None = None,
     calendar_name: str = DEFAULT_CALENDAR, min_average_volume: int | None = None,
+    partition_end: date = TRAINING_END,
 ) -> tuple[list[Candidate], list[RangeObservation]]:
     if not tape:
         return [], []
     calendar = xcals.get_calendar(calendar_name)
-    cutoff = calendar.sessions_in_range("2020-11-01", TRAINING_END)[-30]
+    cutoff = calendar.session_offset(calendar.date_to_session(partition_end, direction="previous"), -29)
     scan_rules = replace(RangeRules(), lookback=lookback)
     if min_average_volume is not None:
         scan_rules = replace(scan_rules, min_average_volume=min_average_volume)
@@ -142,7 +143,8 @@ def _formation_ledger(
         reason = setup.reason
         if setup.status == "Watch" and setup.levels is not None:
             if label >= cutoff:
-                status, reason = "partition_boundary", "Training partition reserves its last 30 sessions from new signals."
+                partition = "Training" if partition_end == TRAINING_END else "Validation"
+                status, reason = "partition_boundary", f"{partition} partition reserves its last 30 sessions from new signals."
             else:
                 status = "signal"
                 plan = EntryPlan(PatternObservation(symbol, setup.pattern, session, known_at), _levels(setup.levels), known_at)
