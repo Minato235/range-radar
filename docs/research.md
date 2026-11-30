@@ -354,6 +354,14 @@ mkdir -p artifacts/support-recovery-validation
 PYTHONPATH=. .venv/bin/python -B research/report_support_recovery_validation.py artifacts/support-recovery-validation/ledger.json --output artifacts/support-recovery-validation
 ```
 
+## Phase 3.4A.4 market regime diagnosis
+
+The [frozen regime definitions](market_regime_diagnosis_protocol.md) label the approved support-bounce and recovery trades at the signal close, using the same equal-weight market proxy across both periods. Direction and volatility are reported as separate axes. Results cover every year, existing cost and execution sensitivity, and contributor exclusions. The 2016–2020 and 2021–2022 samples are reported separately, with the latter reused for exploratory diagnosis.
+
+```sh
+PYTHONPATH=. .venv/bin/python -B research/market_regime_diagnosis.py --output artifacts/market-regime-diagnosis
+```
+
 ## Trading education and papers
 
 - [Charles Schwab, Use Support and Resistance to Read Stock Charts](https://www.schwab.com/learn/story/use-support-and-resistance-to-read-stock-charts) introduces support and resistance with stock chart examples.
