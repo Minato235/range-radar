@@ -36,6 +36,12 @@ FastAPI serves the Vite bundle and the API on the same loopback origin. The brow
 
 Stock Analysis requests the same Plotly figures and setup replay used by Streamlit. Figure requests use the saved scan window or the existing cached prices, and the browser fetches the Plotly.js bundle from the installed Python package once per page load. Scenario edits call the Python decimal simulator. Local browser preferences store display and filter choices. The Markdown index supplies help popovers, the scanner status legend, and the Learn section links. New Streamlit sessions load the same saved scan.
 
+## Historical research dashboard
+
+`python -m research.publish_dashboard` indexes approved artifacts into a separate, ignored SQLite file under `artifacts/`. The publisher projects stored metrics, skipped-entry and exit records, case metadata and figure JSON, and links the saved reports to Learn. It stages the new database in a temporary sibling file and publishes it atomically. Plotly data and layout are parsed as JSON from the saved visual review. The app renders Markdown and Plotly data through existing components.
+
+`research_dashboard.py` serves read-only `/api/research` routes for the summary, named metric tables, reports, paged trade records and individual figures. The trade chart uses the corresponding local training tape after a digest check. It draws a single formation and the saved trade levels and markers, with any later movement distinguished visually. The twenty diagnostic figures are served as saved. Neither opening the tab nor using its filters starts a scan, historical download or study replay. The routes handle absent or incompatible local indexes with an availability message. Summaries and stored diagnostic charts can still be viewed when individual historical price tapes are missing.
+
 ## Backtesting execution foundation
 
 The Phase 3.2A runner sits outside the scanner, chart replay, and API. It accepts one security's bars and precomputed observations. The [execution contract](methodology.md#historical-execution-foundation) describes eligibility, timing, fill assumptions, and open-position handling. The HONA regression reads the existing SQLite cache in read-only mode when the audited window is available. Synthetic cases exercise the same engine on a clean checkout.

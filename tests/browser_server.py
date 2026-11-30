@@ -1,5 +1,6 @@
 """Serve a real API backed by a temporary seeded cache for Playwright."""
 
+import os
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
@@ -15,6 +16,7 @@ import market_data
 from range_detection import RangeRules
 from scan_service import run_market_scan
 from test_frontend_api import seed_cached_universe
+from test_research_dashboard import seed_research_bundle
 
 
 def delayed_scan(*args):
@@ -25,6 +27,10 @@ def delayed_scan(*args):
 if __name__ == "__main__":
     with TemporaryDirectory(prefix="range-radar-browser-") as directory:
         database = Path(directory) / "browser.sqlite3"
+        supplied_research = os.environ.get("RANGE_RADAR_RESEARCH_BUNDLE")
+        research = Path(supplied_research) if supplied_research else Path(directory) / "research.sqlite3"
+        if not supplied_research:
+            seed_research_bundle(research)
         open_store = market_data.open_store
         store = lambda: open_store(database)
         with (
@@ -35,4 +41,4 @@ if __name__ == "__main__":
         ):
             seed_cached_universe(store)
             run_market_scan(RangeRules(), False)
-            uvicorn.run(api.create_app(), host="127.0.0.1", port=8015)
+            uvicorn.run(api.create_app(research_path=research), host="127.0.0.1", port=8015)

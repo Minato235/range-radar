@@ -11,6 +11,7 @@ import { TooltipProvider } from "@/components/ui/tooltip"
 import { errorMessage, jsonRequest, request, routeTo, usePreference, useRoute, type Bootstrap, type Docs, type Job, type Layers, type Member, type Rules, type Snapshot, type Source, type Status, type Theme } from "@/lib/radar"
 
 const Learn = lazy(() => import("@/components/learn"))
+const ResearchDashboard = lazy(() => import("@/components/research-dashboard"))
 const destinations = ["overview", "scanner", "stock", "watchlist", "simulator", "learn", "backtesting"]
 
 export function App() {
@@ -217,10 +218,9 @@ export function App() {
             {page === "simulator" && <SimulatorPage key={(arg1 || "") + ":" + (arg2 || "") + ":" + (snapshot?.id || "")}
               symbol={arg1} asOf={arg2} snapshotId={snapshot?.id} setupRules={setupRules} />}
             {page === "learn" && !docsError && <Suspense fallback={<Loading label="Loading documentation" />}><Learn docs={docs} documentId={arg1} sectionId={arg2} /></Suspense>}
-            {page === "backtesting" && <section>
-              <div className="page-heading"><div><h1>Historical Backtesting</h1><p>Phase 3</p></div></div>
-              <Card className="first-scan"><Empty title="Planned for Phase 3">Use Stock Analysis to replay completed sessions one at a time.</Empty></Card>
-            </section>}
+            {page === "backtesting" && <Suspense fallback={<Loading label="Loading historical research" />}>
+              <ResearchDashboard section={arg1} focus={arg2} dark={dark} />
+            </Suspense>}
           </>}
         </main>
         <footer className="app-footer"><span><Radar size={14} /> Range Radar</span><span>Local research · Hypothetical trade scenarios</span></footer>

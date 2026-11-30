@@ -1,7 +1,7 @@
 import { Maximize2, Minimize2, RefreshCcw } from "lucide-react"
 import { memo, useEffect, useRef, useState } from "react"
 import { Button } from "./ui/button"
-import { Loading, Notice } from "./shared"
+import { Fold, Loading, Notice } from "./shared"
 import { errorMessage, money, type Analysis, type Figure, type Prices, type Shape } from "@/lib/radar"
 
 type PlotlyClient = {
@@ -40,16 +40,32 @@ function scenarioShapes(shapes: Shape[], scenario: Prices, colors: Record<keyof 
 export const PriceChart = memo(function PriceChart({ analysis, scenario, trades, dark }: {
   analysis: Analysis; scenario: Prices | null; trades: boolean; dark: boolean
 }) {
+  return <FigureChart figure={analysis.figure} symbol={analysis.row.symbol} asOf={analysis.as_of}
+    scenario={scenario} trades={trades} dark={dark} colors={analysis.trade_colors} />
+})
+
+export const FigureChart = memo(function FigureChart({ figure, symbol, asOf, scenario = null, trades = false, dark, colors, historical = false }: {
+  figure: Figure | null; symbol: string; asOf: string | null; scenario?: Prices | null; trades?: boolean
+  dark: boolean; colors?: Record<keyof Prices, string>; historical?: boolean
+}) {
   const frame = useRef<HTMLDivElement>(null)
   const plot = useRef<HTMLDivElement>(null)
   const [mode, setMode] = useState<"native" | "overlay" | null>(null)
   const [reset, setReset] = useState(0)
   const [ready, setReady] = useState(false)
   const [error, setError] = useState("")
-  const figure = analysis.figure
-  const revision = analysis.row.symbol + ":" + analysis.as_of + ":" + reset
+  const [smallChart, setSmallChart] = useState(() => historical && matchMedia("(max-width: 760px)").matches)
+  const revision = symbol + ":" + asOf + ":" + reset
   const palette = dark ? { paper: "#202020", text: "#bdbdbd", grid: "#383838" } : { paper: "#ffffff", text: "#525550", grid: "#e5e6e1" }
-  const colors = analysis.trade_colors
+
+  useEffect(() => {
+    if (!historical) return
+    const media = matchMedia("(max-width: 760px)")
+    const update = () => setSmallChart(media.matches)
+    update()
+    media.addEventListener("change", update)
+    return () => media.removeEventListener("change", update)
+  }, [historical])
 
   useEffect(() => {
     const element = plot.current
@@ -83,6 +99,11 @@ export const PriceChart = memo(function PriceChart({ analysis, scenario, trades,
     for (const axis of ["xaxis", "xaxis2", "yaxis", "yaxis2"]) {
       layout[axis] = { ...(layout[axis] as object), gridcolor: palette.grid, linecolor: palette.grid }
     }
+    if (smallChart) {
+      layout.showlegend = false
+      layout.margin = { l: 8, r: 42, t: 24, b: 30 }
+      layout.yaxis2 = { ...(layout.yaxis2 as object), nticks: 3, title: { text: "" } }
+    }
     if (scenario && trades && colors) {
       layout.shapes = scenarioShapes(layout.shapes ?? [], scenario, colors)
       const yAxis = layout.yaxis as { range?: [number, number]; uirevision?: string }
@@ -103,7 +124,7 @@ export const PriceChart = memo(function PriceChart({ analysis, scenario, trades,
       if (active) { setReady(true); setError("") }
     }).catch(error => { if (active) setError(errorMessage(error)) })
     return () => { active = false }
-  }, [figure, scenario, trades, colors, palette.paper, palette.text, palette.grid, revision])
+  }, [figure, scenario, trades, colors, palette.paper, palette.text, palette.grid, revision, smallChart])
 
   useEffect(() => {
     function onFullscreenChange() {
@@ -129,9 +150,13 @@ export const PriceChart = memo(function PriceChart({ analysis, scenario, trades,
   }
 
   if (!figure) return null
+  const labels = smallChart ? [...new Set([
+    ...figure.data.filter(trace => trace.showlegend !== false).map(trace => trace.name),
+    ...(figure.layout.shapes ?? []).filter(shape => shape.showlegend).map(shape => shape.name),
+  ].filter((value): value is string => typeof value === "string"))] : []
   return <div className={"chart-frame" + (mode ? " chart-fullscreen" : "") + (mode === "overlay" ? " chart-overlay" : "")} ref={frame}>
     <div className="chart-toolbar">
-      <span><b>{analysis.row.symbol}</b> <span>· Daily candles and volume</span></span>
+      <span><b>{symbol}</b> <span>· Daily candles and volume</span></span>
       <div>
         <Button size="icon-sm" variant="ghost" aria-label="Reset chart view" onClick={() => setReset(value => value + 1)}><RefreshCcw size={14} /></Button>
         <Button size="icon-sm" variant="ghost" aria-label={mode ? "Exit full screen chart" : "Full screen chart"} onClick={() => void fullscreen()}>{mode ? <Minimize2 size={16} /> : <Maximize2 size={16} />}</Button>
@@ -140,7 +165,10 @@ export const PriceChart = memo(function PriceChart({ analysis, scenario, trades,
     {error && <Notice error>{error}</Notice>}
     {!ready && !error && <Loading label="Loading interactive chart" />}
     <div className={"plot-area" + (!ready ? " plot-loading" : "")}>
-      <div ref={plot} className="plot-inner" aria-label={analysis.row.symbol + " candlestick and volume chart"} />
+      <div ref={plot} className="plot-inner" aria-label={symbol + " candlestick and volume chart"} />
     </div>
+    {!mode && labels.length > 0 && <Fold title="Chart legend">
+      <ul className="research-chart-legend">{labels.map(label => <li key={label}>{label}</li>)}</ul>
+    </Fold>}
   </div>
 })

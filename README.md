@@ -24,7 +24,19 @@ The scanner opens on the last completed scan, including its session, price snaps
 
 Search by ticker or company with **Search stocks** or **Cmd/Ctrl+K**. Search uses local S&P 500 membership, saved scan symbols, and watchlist items. Select a row to inspect it beside the results. Drag the desktop divider or focus it and use the arrow keys to resize the panels. Open **Stock Analysis** for full-width charts and **Full screen chart** to expand the chart. Use **Analyze through** to replay a completed session, **Chart overlays** to change the display, and the star to save a symbol. The inline and standalone simulators use the same Python calculations. See [Visual setup replay](docs/methodology.md#visual-setup-replay).
 
-Theme, scan filters, status visibility, setup settings, chart overlays, and divider position are stored in the browser. The last completed scan and watchlist are stored locally in SQLite and shared with Streamlit. A running scan needs the Python process to stay open. Historical Backtesting is a Phase 3 placeholder.
+Theme, scan filters, status visibility, setup settings, chart overlays, and divider position are stored in the browser. The last completed scan and watchlist are stored locally in SQLite and shared with Streamlit. A running scan needs the Python process to stay open.
+
+## Historical research dashboard
+
+Open [Backtesting](http://localhost:8000/#/backtesting) for the saved training studies, strategy comparisons, configuration and trade explorers, diagnostic charts, reliability checks and research journal. This section is read-only. With a clean checkout, it opens with reproduction instructions and the rest of the application is available.
+
+If you already have the locally saved research reports and ledgers, publish the dashboard index from the project root:
+
+```sh
+.venv/bin/python -B -m research.publish_dashboard
+```
+
+The index is stored in `artifacts/research-dashboard.sqlite3`. Refresh the dashboard after publishing. Use [the research reproduction instructions](docs/research.md#research-dashboard) to rebuild missing inputs. Keep the retrieved price tapes, historical holdings snapshot, generated research outputs and screenshots local. Exact historical reproduction requires the saved training snapshot.
 
 ## Streamlit fallback
 
@@ -57,4 +69,4 @@ npm --prefix frontend audit
 python -m pip check
 ```
 
-Browser tests use the compiled frontend and a temporary cache, with desktop Chrome and mobile Chromium emulation. A browser executable can be supplied through `RANGE_RADAR_BROWSER`. Python tests cover the scanner, NYSE early closes, data quality, cache reuse, service parity, snapshot recovery, simulator and chart accuracy, and watchlist persistence. See [third-party component notices](frontend/licenses/README.md).
+Browser tests use the compiled frontend, a temporary scanner cache and synthetic research records, with desktop Chrome and mobile Chromium emulation. A browser executable can be supplied through `RANGE_RADAR_BROWSER`. Python tests cover the scanner, calendar, data integrity, service parity, charts, watchlist, execution contracts and read-only research API. The HONA regression uses the local audited tape when available. See [third-party component notices](frontend/licenses/README.md).

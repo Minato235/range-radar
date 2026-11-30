@@ -14,6 +14,45 @@ A dense cluster of touches may be sensitive to the chosen lookback, pivot spacin
 - Yahoo bars can arrive late, have gaps, or be revised. Splits, dividends, and other events can alter how a historical price series should be interpreted. Reported share volume is not a measure of execution quality.
 - The support-bounce study provides descriptive training statistics. Define entries, exits, costs, and gap behavior before testing, and reserve time-ordered out-of-sample data. Keep transaction costs and unfilled setups visible in the analysis.
 
+## Research dashboard
+
+The Backtesting tab presents the approved 2016–2020 training studies. A reliable statistical trading edge has not been established. The original cohort was small, unavailable and delisted symbols limit the expanded sample, daily prices leave some limit fills ambiguous, and transaction costs materially affect results. The tab compares individual trade statistics without a shared-capital portfolio or validation and holdout results.
+
+The read-only dashboard uses saved outputs. If the approved manifests, tapes, ledgers and reports already exist locally, run only the publication step. It can publish a partial set of reports and configurations. The scanner and Learn run with an empty research directory. Individual trade charts also need the original, digest-matched price tape. The 20 diagnostic figures are imported with their saved overlays.
+
+After cloning, follow the setup and launch instructions in the project README and run the steps below from the project root. Restore the private snapshots if available. The download and universe-freeze steps are explicit and only needed for missing inputs. The later study steps use the locally saved manifests and ledgers. Current vendor downloads can differ from the approved archival snapshots because of revisions, symbol availability and corporate-action corrections. Preserve any approved artifacts before generating a new snapshot. Keep raw market data, the local CUSIP and weight snapshot, generated research artifacts, and the dashboard database out of Git.
+
+```sh
+mkdir -p artifacts
+
+# Only if the original training tapes are missing.
+.venv/bin/python -B research/fetch_support_bounce.py
+
+.venv/bin/python -B -m support_bounce --manifest research/.cache/yahoo_support_bounce_2016_2020/manifest.json --output artifacts/support-bounce-real-ledger.json
+.venv/bin/python -B research/report_support_bounce.py artifacts/support-bounce-real-ledger.json
+.venv/bin/python -B -m direct_breakout --manifest research/.cache/yahoo_support_bounce_2016_2020/manifest.json --output artifacts/direct-breakout-ledger.json
+.venv/bin/python -B research/report_direct_breakout.py artifacts/direct-breakout-ledger.json artifacts/support-bounce-real-ledger.json
+.venv/bin/python -B -m breakout_retest --manifest research/.cache/yahoo_support_bounce_2016_2020/manifest.json --output artifacts/breakout-retest-ledger.json
+.venv/bin/python -B research/report_breakout_retest.py artifacts/breakout-retest-ledger.json artifacts/direct-breakout-ledger.json artifacts/support-bounce-real-ledger.json
+.venv/bin/python -B -m research.limit_order_study --manifest research/.cache/yahoo_support_bounce_2016_2020/manifest.json --support-bounce artifacts/support-bounce-real-ledger.json --direct-breakout artifacts/direct-breakout-ledger.json --breakout-retest artifacts/breakout-retest-ledger.json --output artifacts/limit-order-ledger.json
+.venv/bin/python -B research/report_limit_orders.py artifacts/limit-order-ledger.json
+.venv/bin/python -B -m research.support_reversal_study --manifest research/.cache/yahoo_support_bounce_2016_2020/manifest.json --approved artifacts/support-bounce-real-ledger.json --output artifacts/support-reversal-ledger.json
+.venv/bin/python -B research/report_support_reversal.py artifacts/support-reversal-ledger.json
+
+# Freeze only if the local universe file is missing. Fetch only the missing tapes.
+.venv/bin/python -B -m research.freeze_expanded_universe
+.venv/bin/python -B -m research.fetch_expanded_support
+
+.venv/bin/python -B -m research.expanded_support_study --manifest research/.cache/yahoo_expanded_support_2016_2020/manifest.json --output artifacts/expanded-support-ledger.json
+.venv/bin/python -B research/report_expanded_support.py artifacts/expanded-support-ledger.json
+PYTHONPATH=. .venv/bin/python -B research/diagnose_support.py --ledger artifacts/expanded-support-ledger.json --manifest research/.cache/yahoo_expanded_support_2016_2020/manifest.json --output artifacts/support-diagnosis
+
+# Publish the existing reports and ledgers without replaying any study.
+.venv/bin/python -B -m research.publish_dashboard
+```
+
+The Journal can display a local `artifacts/research-verification.json` array on publication. Each entry contains `suite`, `passed`, `skipped`, `failed`, `verified_at` (ISO 8601 with offset) and `evidence`. Omit the file until a verification run has been recorded. Regression tests use synthetic fixtures and, when available, the audited HONA input. Historical study outputs come from the separate Yahoo training tapes. See [Research dashboard metrics](methodology.md#research-dashboard-metrics) for definitions.
+
 ## Fixed-horizon backtesting protocol
 
 Test three separate long-only strategies: a range-bound support bounce, a confirmed resistance breakout, and a breakout retest. Evaluate fixed holding caps of **3, 5, 7, 10, 15 and 21 XNYS trading sessions** for each. Twenty-one sessions is approximately one month. The modeled fill session is day one. Stop-loss, target, invalidation, and position-risk rules apply at every horizon, including on entry day. Hold lengths are maximums. They never authorize widening a stop, increasing planned risk, or retaining a losing position after an exit trigger or time cap. Gaps or an unavailable market can still delay execution or increase the realized loss. The [support-bounce study](research.md#phase-3-3a-support-bounce-study), [direct breakout study](research.md#phase-3-3b-direct-breakout-study) and [breakout retest study](research.md#phase-3-3c-breakout-retest-study) support all six caps.
@@ -170,6 +209,50 @@ Run from the project root using the saved manifest and approved ledger.
 ```
 
 The runner verifies source hashes and reproduces the original signal plans when collecting signal-time range features. The report includes baseline and reversal results for all 12 cells, per-stock results, every trade's features, and subgroup sample sizes and P/L concentration. These are exploratory training comparisons. Validation and the final holdout remain reserved.
+
+## Phase 3.4A expanded support bounce
+
+The universe is frozen before any strategy replay or price availability review. The anchor is the December 31, 2015 iShares Core S&P 500 ETF (IVV) equity holdings from the archived issuer export. Keep the original ten names, including AMD as an explicit exception to the anchor. Fill a 90-name core from USD U.S. issuers, in descending anchor fund weight within each of the ten sectors as reported in 2015. Keep one share class per issuer using the six-character CUSIP issuer prefix. Aim for nine names per sector, then redistribute shortfalls one at a time in alphabetical sector order. Fill ten additional slots with two archived removals from each training year. Rank the remaining anchor names by effective removal date, then descending anchor weight and ticker. Use the pinned historical membership archive, skip ticker or sector relabeling with uninterrupted CIK membership, and preserve unavailable names without replacements. This retrospective removal cohort is documented separately from the size-stratified core. The fixed equity sample can retain a security after index removal if the original security continues to trade. SPY is separate.
+
+Evaluate the approved 40- and 60-session range formations and six holding caps under opening-only and one-session resting-limit execution. Preserve the 2016–2020 training dates, August 2015 warm-up, thresholds, and opening-only baseline cost of 5 basis points slippage and zero commission. Compute separate sensitivities at 10 basis points slippage and at 20 basis points slippage plus 5 basis points commission per fill. The limit sensitivity excluding intraday fills uses baseline costs. Compute net expectancy and mean realized R intervals by resampling joint 42-session blocks on the XNYS exit-date grid, using 2,000 fixed-seed circular moving-block draws and percentile 95% intervals. Require at least 30 scored trades spread over at least 20 distinct exit sessions. This preserves shared dates across symbols, and the intervals are descriptive without multiple-testing adjustment. Exclusion sensitivity ranks symbols by total net trade dollars within each cell and reports results after removing the top one and top five positive contributors. Report both the fraction of traded stocks with positive expectancy and the fraction of the 100-name frozen universe with demonstrated positive expectancy.
+
+Use the existing support-bounce, opening-only, and optional limit-order engines. Freeze the same range metrics at signal time. Categorize trade characteristics with the predeclared support-reversal study's descriptive bins. Measure profit in split-normalized one-share dollars and realized R. Do not pool positions into a shared-capital simulation. The study and its cost and fill variants use training data only.
+
+The universe file records the pinned IVV and historical membership sources and their digests. The removal archive is community reconstructed and some dates may be approximate. Its CIK-based check avoids treating a continuous ticker change as a constituent exit where the archive identifies it. The 2015 sector labels predate the current classification. The sample adds later-removal cases retrospectively and does not reconstitute point-in-time membership each day. [Archived December 2015 IVV holdings](https://github.com/riazarbi/sp500-scraper/blob/f34fbc7102e949d33cecb2f4885f7c5f200e875d/ishares/sp500/csv/20151231.csv) · [Membership archive and caveats](https://github.com/lawcal/sp500-components-history/tree/580c2b76e6f0d11db7788f3dae960fd76854d0b3#data-source-caveats)
+
+Only the 90 new equity names are requested from Yahoo. The ten original tapes and SPY are reused with their recorded digests. Retain missing and invalid sessions and original ticker and vendor ticker mappings. Truncate terminated securities at the recorded exclusive cutoff, which can be conservative where the index removal and exchange delisting differ. Quarantine DD because four contemporaneous prices did not match the Yahoo tape under a consistent adjustment factor. UTX uses the RTX lineage before April 3, 2020, with the same price factor at the anchor and an independently filed 2018 close. Merger settlements and distributions stay outside stock trade P/L. [Original DuPont price disclosures](https://www.sec.gov/Archives/edgar/data/1666700/000119312516618361/d125888d424b3.htm) · [Original DuPont annual report](https://www.sec.gov/Archives/edgar/data/30554/000003055417000004/dd-12312016x10k.htm) · [United Technologies historical price](https://www.sec.gov/Archives/edgar/data/1114446/000111444618003290/tc4423210i_0fwp.htm) · [UTC separation and merger](https://www.sec.gov/Archives/edgar/data/101829/000120677421000675/rtx_courtesy-pdf.pdf)
+
+The coverage report validates the scheduled session grid, positive ordered OHLC and volume, and 20-session volume completeness. It also inventories provider split and distribution records, flags adjusted-close ratio changes exceeding 0.5% without a same-day cash event, and flags close moves beyond 40% for review. These flags are diagnostics. Stock prices use split-normalized OHLC as delivered. SPY's standalone buy-and-hold comparison uses adjusted close from the last close of 2015 to the last close of 2020, with annual marks. By-year trade statistics group by signal year, and inference resamples exit dates.
+
+The snapshot supports 83 names, including 82 full training histories and the bounded UTX history. Sixteen names were unavailable from Yahoo, and DD is quarantined. The 83 usable tapes contain 12 split records and 1,625 cash dividends including warm-up. No usable tape had invalid OHLCV rows or an unexplained adjusted-close ratio step above the diagnostic threshold. Six large close moves are flagged. Issuer disclosures contextualize the AMD and February 2018 FOSL earnings moves, the March 2020 OXY selloff, and the January 2019 PCG news. The June 2020 FOSL move remains a flagged observation. Most archived-removal slots lack usable prices, so survivorship bias remains material. [AMD results](https://ir.amd.com/news-events/press-releases/detail/683/amd-reports-2016-first-quarter-results) · [Fossil results](https://www.sec.gov/Archives/edgar/data/883569/000088356918000006/q42017ex991.htm) · [Occidental proxy statement](https://www.sec.gov/Archives/edgar/data/797468/000120677420001182/oxy_courtesy-pdf.pdf) · [PG&E January 2019 filing](https://www.sec.gov/Archives/edgar/data/1004980/000119312519019657/d700325d8k.htm)
+
+The resting limit produces 723 distinct modeled entries across all configurations versus 583 opening-only. Excluding intraday fills restores the opening-only outcome in every cell. All dollar-expectancy intervals include zero, as do all paired limit-minus-opening dollar intervals. In the 60-session, 5-session cell, the baseline-cost limit's net expectancy is about $0.02 per trade. It becomes negative under higher costs and after removing the largest contributor. These are exploratory results on the original training partition.
+
+Run from the project root. The universe is already frozen. The download command resumes from the isolated cache, so omit it to reproduce a completed snapshot.
+
+```sh
+.venv/bin/python -B -m research.fetch_expanded_support
+.venv/bin/python -B -m research.expanded_support_study --manifest research/.cache/yahoo_expanded_support_2016_2020/manifest.json --output artifacts/expanded-support-ledger.json
+.venv/bin/python -B research/report_expanded_support.py artifacts/expanded-support-ledger.json
+```
+
+## Phase 3.4A.1 support range diagnosis
+
+Use the approved Phase 3.4A ledger and exact saved training bars. The cohort split is the original ten equities and the other ninety frozen equities. The coverage gap stays visible, and SPY is used only for market context. Compare the same 24 primary cells and existing cost scenarios with the original 42-session date-block method. Trade characteristics are descriptive and repeated configurations can contain the same entry.
+
+The visual review uses the 60-session formation, five-session cap, opening-only execution and baseline costs. This is the original reference execution. Sort scored trades by symbol and signal date, then sample 10 net winners and 10 net losers without replacement using seed `340401`. Draw before inspecting chart shape. The original sample and the expanded names are both eligible for this draw.
+
+Reconstruct frozen ranges from the candles through each signal date and reconcile their reported levels and quality with the approved ledger. Measure the span between first and last confirmed zone touch, the age of the latest resistance touch, the full-window trend ratio, and the direction and size of the last 15-session fitted slope in formation widths. Use 15 or more sessions as the descriptive stale-resistance marker. A signal-time fit is called stable over five sessions when the independently qualified earlier range has overlapping support and resistance bands. This measures two fits and does not establish uninterrupted stability.
+
+For support breakdowns, distinguish possible wick breaches in the daily price envelope from completed closes below the frozen support floor while the position was still held. Record stop, time, target, and invalidation exits separately from those diagnostics. A price envelope below the frozen resistance floor shows no observed reach to resistance. A high that reaches it can occur outside the actual holding interval on an intraday entry or exit day. Favorable and adverse excursions are daily-bar envelopes from the fill price, in units of original fill-to-stop risk. Include modeled exit price and exclude the rest of a known opening exit day. For market and sector conditions, use the signal-date 20-session SPY adjusted-close return and the median 20-session price return of the other available equities in the same frozen 2015 sector. Use at least three sector peers.
+
+At the 60-session formation and five-session cap, opening-only net expectancy was $0.65 in the original ten and −$0.19 in the remaining names. MSFT supplied $21.75 of the original cohort's $21.57 total net P/L. The remaining names had more frequent stop exits and little separation in range quality and touch span between wins and losses. Sampled charts show both repeated swings between the zones and high-scoring fits with older resistance pivots followed by a steep recent decline. These findings are descriptive and leave the approved rules intact.
+
+Generate the diagnosis and 20-chart offline review from the project root.
+
+```sh
+PYTHONPATH=. .venv/bin/python -B research/diagnose_support.py --ledger artifacts/expanded-support-ledger.json --manifest research/.cache/yahoo_expanded_support_2016_2020/manifest.json --output artifacts/support-diagnosis
+```
 
 ## Trading education and papers
 

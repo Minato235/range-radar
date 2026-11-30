@@ -131,5 +131,5 @@ test("navigation, contextual docs, and theme controls work", async ({ page }) =>
   await expect(page.getByRole("heading", { name: "Range quality", exact: true })).toBeVisible()
   await expect(page).toHaveURL(/learn\/glossary\/range-quality/)
   await page.getByRole("link", { name: "Backtesting", exact: true }).click()
-  await expect(page.getByText("Planned for Phase 3")).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Research overview" })).toBeVisible()
 })

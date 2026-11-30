@@ -23,6 +23,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from charts import ChartLayers, ENTRY_COLOR, RISK_COLOR, TARGET_COLOR, price_chart
 from knowledge_base import dashboard_markdown, load_documents
 import market_data
+from research_dashboard import BUNDLE, research_router
 from range_detection import RangeMetrics, RangeRules, SupportReview
 from scan_service import Result, Scan, evaluate, ranked_results, run_market_scan, snapshot_results
 from trade_setups import SetupRules, analyze_setups
@@ -222,7 +223,7 @@ def _setup(setup) -> dict:
     }
 
 
-def create_app() -> FastAPI:
+def create_app(*, research_path: Path = BUNDLE) -> FastAPI:
     jobs = ScanJobs()
 
     @asynccontextmanager
@@ -232,6 +233,7 @@ def create_app() -> FastAPI:
 
     app = FastAPI(title="Range Radar", lifespan=lifespan)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "[::1]"])
+    app.include_router(research_router(research_path))
 
     @app.middleware("http")
     async def protect_local_writes(request: Request, call_next):

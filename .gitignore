@@ -20,6 +20,8 @@ coverage/
 htmlcov/
 *.log
 artifacts/
+# Reconstructed locally from historical third-party holdings (contains weights and CUSIPs).
+/research/expanded_universe.json
 /work/
 *.tsbuildinfo
 *.db
