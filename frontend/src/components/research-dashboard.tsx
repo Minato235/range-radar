@@ -28,6 +28,10 @@ const pct = (value: number | null | undefined) => value == null ? "—" : fixed(
 const ratio = (value: number | null | undefined) => value == null ? "—" : fixed(value, 2)
 const realized = (value: number | null | undefined) => value == null ? "—" : ratio(value) + "R"
 const usd = (value: number | null | undefined, study?: string) => money(value ?? null, studyCurrency(study))
+// The expanded study ran support bounce only. India adds the Phase 3.5B filter variants.
+const studyStrategies = (study: string): Record<string, string> => study === "original" ? strategies : study === "india"
+  ? Object.fromEntries(Object.entries(strategies).filter(([key]) => key === "support_bounce" || key.endsWith("filter")))
+  : { support_bounce: strategies.support_bounce }
 const sign = (value: number | null | undefined) => value == null || value === 0 ? "" : value > 0 ? "positive" : "negative"
 const reasonLabel = (value: string | null) => label({}, value)
 const researchTo = (id: string, ...args: string[]) => routeTo("backtesting", id, ...args)
@@ -178,7 +182,8 @@ function Comparison({ summary }: { summary: Summary }) {
           <Item>{count(entry?.distinct)}</Item><Item>{count(entry?.repeated)}</Item><Modeled row={row} /></TableRow>
       })}
     </Grid> : !pending && <Empty title="No reference results">Publish the relevant saved study outputs.</Empty>}
-    {study !== "original" && <p className="research-note">The {study === "india" ? "India" : "expanded"} study evaluated support bounce.</p>}
+    {study === "expanded" && <p className="research-note">The expanded study evaluated support bounce.</p>}
+    {study === "india" && <p className="research-note">The India study evaluated support bounce and the Phase 3.5B filter variants.</p>}
   </>
 }
 
@@ -196,7 +201,7 @@ function Explorer({ summary }: { summary: Summary }) {
     <Heading subtitle="Metrics come from local study outputs. An em dash indicates a metric the saved study could not define.">Configuration explorer</Heading>
     <div className="research-filters">
       <Select title="Study universe" options={studies} value={study} change={value => {setStudy(value); setStrategy(value === "original" ? "" : "support_bounce")}} />
-      <Select title="Strategy" options={study !== "original" ? { support_bounce: strategies.support_bounce } : strategies} value={strategy} change={setStrategy} all="All strategies" />
+      <Select title="Strategy" options={studyStrategies(study)} value={strategy} change={setStrategy} all="All strategies" />
       <NumberSelect title="Formation" values={formations} value={lookback} change={setLookback} all="All formations" />
       <NumberSelect title="Holding cap" values={caps} value={cap} change={setCap} all="All caps" />
       <Select title="Execution policy" options={executionPolicies} value={execution} change={setExecution} all="All execution policies" />

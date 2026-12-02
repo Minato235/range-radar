@@ -5,6 +5,7 @@ export const studies = { original: "Original ten stocks", expanded: "Expanded un
 export const studyCurrency = (study?: string | null) => study === "india" ? "INR" : "USD"
 export const strategies = {
   support_bounce: "Support bounce", direct_breakout: "Direct breakout", breakout_retest: "Breakout retest", reversal: "Reversal confirmation",
+  trend_filter: "Bounce · market uptrend", recency_filter: "Bounce · recent resistance", trend_recency_filter: "Bounce · both filters",
 }
 export const executionPolicies = {
   opening: "Opening-only", limit: "Resting limit", exclude_intraday: "Limit · exclude intraday", adverse_stop_price: "Limit · adverse stop",

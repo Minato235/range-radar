@@ -287,6 +287,38 @@ The baseline uses 5 bps slippage and no fees, matching the US baseline. A second
 
 Mean realized R was negative in all 24 cells. At baseline, the 40-session formation ranged from −0.35R to −0.26R, with most intervals below zero. The 60-session formation ranged from −0.18R to −0.11R, with intervals that include zero. The same 60-session cells were +0.20R to +0.52R in the US ten-stock study. Rupee expectancy was positive in some 60-session cells because high-priced shares such as Bajaj Auto and Maruti Suzuki dominate one-share rupee totals. With Indian fees, R fell to between −0.52R and −0.26R. The rules did not transfer to this sample. These remain exploratory training results.
 
+## Phase 3.5B trend and resistance-recency filters
+
+These rules and the decision test were written down before the study was run. The study filters the existing support-bounce signals in two training samples: the US ten stocks of Phase 3.3A.1 and the India Nifty 50 of Phase 3.5A. Formations, entry band, levels, next-open entry, volume gate, reward-to-risk gate, holding caps and baseline costs (5 bps slippage, no fees) are unchanged. A filtered-out signal is simply not submitted, which can free a later signal for the same stock.
+
+| Filter | Passes when, on the signal session's completed close |
+| --- | --- |
+| Market uptrend | The market benchmark's close is above the simple average of its last 200 available daily closes, including that session. SPY for the US and NIFTYBEES for India. A benchmark without 200 prior closes or without a bar that day fails. |
+| Recent resistance | The latest confirmed resistance touch in the signal's formation window is fewer than 15 sessions before the signal session. This is the age measure of the [Phase 3.4A.1 diagnosis](research.md#phase-3-4a-1-support-range-diagnosis). |
+
+Four arms run in each market: no filter, market uptrend only, recent resistance only, and both. The no-filter arm must reproduce the approved ledger's metrics exactly, or the study stops. The benchmark needs closes from mid-2014 for its first 200-session average, so it has its own pre-training tape. Benchmark prices never enter trade P/L.
+
+**Decision test.** A filter arm counts as an improvement only if its mean realized R beats the no-filter arm in at least 10 of the 12 formation–cap cells in **both** markets, and its 60-session, five-session cell has positive mean R in both markets. Results are judged only in R, with 42-session date-block intervals. Anything else is reported as no improvement. These remain exploratory training comparisons, three arms across two markets, without a multiple-testing adjustment.
+
+**Result.** No filter passed. The no-filter arm reproduced both approved ledgers exactly.
+
+| Filter | US cells improved | India cells improved | US 60/5 R | India 60/5 R |
+| --- | ---: | ---: | ---: | ---: |
+| Market uptrend | 6 / 12 | 4 / 12 | 0.04R | −0.09R |
+| Recent resistance | 6 / 12 | 9 / 12 | 0.67R | −0.12R |
+| Both filters | 0 / 12 | 11 / 12 | 0.27R | −0.01R |
+
+The combined filter improved 11 Indian cells, but mean R stayed below zero in all 12, from −0.33R to −0.01R. In the US it lowered R in every cell. Recent resistance alone lifted the US 60/5 cell to 0.67R on 20 scored trades, too few for an interval, and made no difference in India. Every filtered Indian cell still had negative mean R. The filters removed about a fifth to a half of the signals.
+
+Reproduce from the project root after the support-bounce and India studies:
+
+```sh
+.venv/bin/python -B -m research.fetch_benchmark_trend
+.venv/bin/python -B -m research.trend_filter_study --manifest research/.cache/yahoo_support_bounce_2016_2020/manifest.json --benchmarks research/.cache/benchmark_trend_2014_2020/manifest.json --approved artifacts/support-bounce-real-ledger.json --output artifacts/trend-filter-us-ledger.json
+.venv/bin/python -B -m research.trend_filter_study --manifest research/.cache/yahoo_india_support_2016_2020/manifest.json --benchmarks research/.cache/benchmark_trend_2014_2020/manifest.json --approved artifacts/india-support-ledger.json --output artifacts/trend-filter-india-ledger.json
+.venv/bin/python -B research/report_trend_filter.py artifacts/trend-filter-us-ledger.json artifacts/trend-filter-india-ledger.json
+```
+
 ## Trading education and papers
 
 - [Charles Schwab, Use Support and Resistance to Read Stock Charts](https://www.schwab.com/learn/story/use-support-and-resistance-to-read-stock-charts) introduces support and resistance with stock chart examples.

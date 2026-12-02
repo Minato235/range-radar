@@ -23,7 +23,11 @@ REPORTS = {
     "3.4A": ("Expanded support-bounce universe", "expanded-support-report.md", "phase-3-4a-expanded-support-bounce"),
     "3.4A.1": ("Support and resistance diagnosis", "support-diagnosis/support-diagnosis.md", "phase-3-4a-1-support-range-diagnosis"),
     "3.5A": ("India support bounce", "india-support-report.md", "phase-3-5a-india-support-bounce"),
+    "3.5B": ("Trend and resistance-recency filters", "trend-filter-report.md", "phase-3-5b-trend-and-resistance-recency-filters"),
 }
+# Phase 3.5B filter arms, published as support-bounce variants. The no-filter arm duplicates the approved study.
+FILTER_STRATEGIES = {"trend": "trend_filter", "recency": "recency_filter", "both": "trend_recency_filter"}
+FILTER_LEDGERS = (("trend-filter-us-ledger.json", "original"), ("trend-filter-india-ledger.json", "india"))
 # Phase 3.5A ledgers and their cost scenarios. The benchmark ETF is reported separately and never indexed as a trade.
 INDIA_LEDGERS = (("india-support-ledger.json", "baseline"), ("india-support-fees-ledger.json", "india_fees"))
 EARLIER_MILESTONES = (
@@ -94,7 +98,10 @@ def configurations(root):
                 for row in records(root / "expanded-support-configurations.csv")]
     india = [normalized(row, study="india", strategy="support_bounce", execution="opening", cost=row["scenario"])
              for row in records(root / "india-support-configurations.csv")]
-    return original + expanded + india
+    filters = [normalized(row, study="original" if row["market"] == "us" else "india", strategy=FILTER_STRATEGIES[row["arm"]],
+                          execution="opening", cost="baseline")
+               for row in records(root / "trend-filter-configurations.csv") if row["arm"] in FILTER_STRATEGIES]
+    return original + expanded + india + filters
 
 
 def distinct_rows(root, db, results):
@@ -238,6 +245,16 @@ def ledger_records(root):
             for item in equity["comparisons"]:
                 for run in item["runs"]:
                     yield from orders("india", symbol, "support_bounce", item["formation_lookback"], run, "opening", cost, {}, {})
+        del ledger
+    for file, study in FILTER_LEDGERS:
+        ledger = local_json(root / file)
+        if not ledger:
+            continue
+        for equity in ledger["symbols"]:
+            for item in equity["comparisons"]:
+                for arm, strategy in FILTER_STRATEGIES.items():
+                    for run in item["arms"][arm]:
+                        yield from orders(study, equity["symbol"], strategy, item["formation_lookback"], run, "opening", "baseline", {}, {})
         del ledger
     limit = local_json(root / "limit-order-ledger.json")
     if limit:
