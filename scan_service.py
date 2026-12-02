@@ -10,8 +10,9 @@ import zlib
 
 import pandas as pd
 
+import currency
 import market_data
-from market_data import BarHistory, Member
+from market_data import BarHistory, Market, Member
 from range_detection import Assessment, QualityBreakdown, RangeMetrics, RangeRules, SupportReview, Zone, assess_range
 
 
@@ -30,6 +31,7 @@ class Scan:
     rules: RangeRules
     note: str | None
     finished_at: float
+    market: str = market_data.US.key
 
     def streamlit_payload(self):
         return self.results, self.session, self.rules, self.note
@@ -43,10 +45,12 @@ def evaluate(member: Member, history: BarHistory, rules: RangeRules) -> Result:
     return Result(member, history, assessment)
 
 
-def run_market_scan(rules: RangeRules, refresh: bool, progress=lambda *_: None) -> Scan:
-    sessions = market_data.completed_sessions(rules.lookback)
-    with closing(market_data.open_store()) as db:
-        members, note = market_data.load_universe(db)
+def run_market_scan(rules: RangeRules, refresh: bool, progress=lambda *_: None, market: Market = market_data.US) -> Scan:
+    sessions = market_data.completed_sessions(rules.lookback, market=market)
+    if not len(sessions):
+        raise RuntimeError(f"No completed {market.index_name} sessions are available. Any previous scan has been kept.")
+    with closing(market_data.open_store()) as db, currency.using(market.currency_symbol):
+        members, note = market_data.load_universe(db, market)
         by_symbol = {member.symbol: member for member in members}
         results = [
             evaluate(by_symbol[symbol], history, rules)
@@ -57,7 +61,7 @@ def run_market_scan(rules: RangeRules, refresh: bool, progress=lambda *_: None) 
             raise RuntimeError("The requested refresh returned no valid price bars. Any previous scan has been kept.")
         if not downloaded and not any(item.history.status == "Complete" for item in results):
             raise RuntimeError("No complete price histories were available for this scan. Any previous scan has been kept.")
-        scan = Scan(uuid4().hex, results, sessions[-1], rules, note, time.time())
+        scan = Scan(uuid4().hex, results, sessions[-1], rules, note, time.time(), market.key)
         _save(db, scan)
     return scan
 
@@ -71,22 +75,30 @@ def ranked_results(results: list[Result]) -> list[tuple[int | None, Result]]:
     return list(enumerate(qualified, start=1)) + [(None, item) for item in rejects]
 
 
-def snapshot_results(cached: Scan | None = None) -> Scan | None:
-    """Read the last published snapshot, reusing the caller's decoded copy if current."""
+def _slot(market_key: str) -> tuple[str, str, tuple]:
+    """The US scan keeps its original single-slot table, which Streamlit shares. Other markets use one row each."""
+    if market_key == market_data.US.key:
+        return "saved_scan", "slot = ?", (1,)
+    return "market_scan", "market = ?", (market_key,)
+
+
+def snapshot_results(cached: Scan | None = None, market: Market = market_data.US) -> Scan | None:
+    """Read the last published snapshot for a market, reusing the caller's decoded copy if current."""
+    table, where, key = _slot(market.key)
     with closing(market_data.open_store()) as db:
-        exists = db.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'saved_scan'").fetchone()
+        exists = db.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", (table,)).fetchone()
         if not exists:
             return None
-        row = db.execute("SELECT scan_id FROM saved_scan WHERE slot = 1").fetchone()
+        row = db.execute(f"SELECT scan_id FROM {table} WHERE {where}", key).fetchone()
         if row is None:
             return None
         if cached and row[0] == cached.id:
             return cached
-        payload = db.execute("SELECT payload FROM saved_scan WHERE slot = 1").fetchone()[0]
+        payload = db.execute(f"SELECT payload FROM {table} WHERE {where}", key).fetchone()[0]
     data = json.loads(zlib.decompress(payload))
     return Scan(
         data["id"], [_result(item) for item in data["results"]], pd.Timestamp(data["session"]),
-        RangeRules(**data["rules"]), data["note"], data["finished_at"],
+        RangeRules(**data["rules"]), data["note"], data["finished_at"], data.get("market", market_data.US.key),
     )
 
 
@@ -111,15 +123,23 @@ def _save(db, scan: Scan) -> None:
         })
     payload = zlib.compress(json.dumps({
         "id": scan.id, "session": scan.session.date().isoformat(), "rules": asdict(scan.rules),
-        "note": scan.note, "finished_at": scan.finished_at, "results": records,
+        "note": scan.note, "finished_at": scan.finished_at, "market": scan.market, "results": records,
     }, default=lambda value: value.isoformat(), allow_nan=False).encode())
+    table, _, key = _slot(scan.market)
     with db:
-        db.execute("""
-            CREATE TABLE IF NOT EXISTS saved_scan (
-                slot INTEGER PRIMARY KEY CHECK (slot = 1), scan_id TEXT NOT NULL, payload BLOB NOT NULL
-            )
-        """)
-        db.execute("INSERT OR REPLACE INTO saved_scan VALUES (1, ?, ?)", (scan.id, payload))
+        if table == "saved_scan":
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS saved_scan (
+                    slot INTEGER PRIMARY KEY CHECK (slot = 1), scan_id TEXT NOT NULL, payload BLOB NOT NULL
+                )
+            """)
+        else:
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS market_scan (
+                    market TEXT PRIMARY KEY, scan_id TEXT NOT NULL, payload BLOB NOT NULL
+                )
+            """)
+        db.execute(f"INSERT OR REPLACE INTO {table} VALUES (?, ?, ?)", (*key, scan.id, payload))
 
 
 def _zone(data: dict) -> Zone:

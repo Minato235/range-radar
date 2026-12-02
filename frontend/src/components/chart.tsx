@@ -2,7 +2,7 @@ import { Maximize2, Minimize2, RefreshCcw } from "lucide-react"
 import { memo, useEffect, useRef, useState } from "react"
 import { Button } from "./ui/button"
 import { Fold, Loading, Notice } from "./shared"
-import { errorMessage, money, type Analysis, type Figure, type Prices, type Shape } from "@/lib/radar"
+import { currencyOf, errorMessage, money, type Analysis, type Figure, type Prices, type Shape } from "@/lib/radar"
 
 type PlotlyClient = {
   react: (element: HTMLDivElement, data: Figure["data"], layout: Figure["layout"], config: Record<string, unknown>) => Promise<void>
@@ -26,12 +26,14 @@ export function getPlotly() {
   return library
 }
 
-function scenarioShapes(shapes: Shape[], scenario: Prices, colors: Record<keyof Prices, string>) {
+function scenarioShapes(shapes: Shape[], scenario: Prices, colors: Record<keyof Prices, string>, currency: string) {
   const levels = Object.entries(scenario) as [keyof Prices, number][]
+  // Replace the saved "Hyp. entry $10.00" style lines in any currency, but keep "Hyp. entry band".
+  const saved = (name: string | undefined, key: string) => Boolean(name && new RegExp("^Hyp\\. " + key + " [^\\s\\d]?\\d").test(name))
   return [
-    ...shapes.filter(shape => !levels.some(([key]) => shape.name?.startsWith("Hyp. " + key + " $"))),
+    ...shapes.filter(shape => !levels.some(([key]) => saved(shape.name, key))),
     ...levels.map(([key, price]) => ({
-      name: "Hyp. " + key + " " + money(price), type: "line", xref: "x domain", yref: "y",
+      name: "Hyp. " + key + " " + money(price, currency), type: "line", xref: "x domain", yref: "y",
       x0: 0, x1: 1, y0: price, y1: price, line: { color: colors[key], dash: "dash", width: 1 },
     })),
   ]
@@ -105,7 +107,7 @@ export const FigureChart = memo(function FigureChart({ figure, symbol, asOf, sce
       layout.yaxis2 = { ...(layout.yaxis2 as object), nticks: 3, title: { text: "" } }
     }
     if (scenario && trades && colors) {
-      layout.shapes = scenarioShapes(layout.shapes ?? [], scenario, colors)
+      layout.shapes = scenarioShapes(layout.shapes ?? [], scenario, colors, currencyOf(symbol))
       const yAxis = layout.yaxis as { range?: [number, number]; uirevision?: string }
       if (yAxis.range) {
         const prices = Object.values(scenario)

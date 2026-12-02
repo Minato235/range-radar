@@ -3,7 +3,7 @@
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager, closing
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import date
 from decimal import Decimal
 import json
@@ -11,6 +11,7 @@ import logging
 from math import isfinite
 from pathlib import Path
 from threading import Lock
+from typing import Literal
 from uuid import uuid4
 
 from fastapi import FastAPI, HTTPException, Request
@@ -21,8 +22,10 @@ import plotly
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from charts import ChartLayers, ENTRY_COLOR, RISK_COLOR, TARGET_COLOR, price_chart
+import currency
 from knowledge_base import dashboard_markdown, load_documents
 import market_data
+from market_data import MARKETS, Market
 from research_dashboard import BUNDLE, research_router
 from range_detection import RangeMetrics, RangeRules, SupportReview
 from scan_service import Result, Scan, evaluate, ranked_results, run_market_scan, snapshot_results
@@ -30,7 +33,9 @@ from trade_setups import SetupRules, analyze_setups
 from trade_simulator import simulate_trade
 
 DIST = Path(__file__).resolve().parent / "frontend" / "dist"
-SYMBOL = r"^[A-Z0-9][A-Z0-9.\-]{0,15}$"
+# NSE symbols can contain "&" (M&M.NS) and are longer once Yahoo's .NS suffix is added.
+SYMBOL = r"^[A-Z0-9][A-Z0-9.&\-]{0,19}$"
+MarketKey = Literal["us", "in"]
 LOGGER = logging.getLogger(__name__)
 
 # Bounds match the Streamlit controls. Defaults come from the Python rules.
@@ -78,8 +83,18 @@ SetupSettings = settings_model("SetupSettings", SetupRules(), SETUP_FIELDS)
 
 
 class ScanRequest(BaseModel):
-    rules: ScanSettings = Field(default_factory=ScanSettings)
+    # Omitted rules use the selected market's defaults.
+    rules: ScanSettings | None = None
     refresh: bool = False
+    market: MarketKey = "us"
+
+
+def default_rules(market: Market) -> RangeRules:
+    return replace(RangeRules(), min_average_volume=market.min_average_volume)
+
+
+def _market(market: Market) -> dict:
+    return {key: getattr(market, key) for key in ("key", "label", "index_name", "currency", "timezone")}
 
 
 class ChartRequest(BaseModel):
@@ -102,9 +117,10 @@ class WatchRequest(BaseModel):
 
 
 class ScanJobs:
-    """A single worker with independent job progress and published results."""
+    """A single worker per market with independent job progress and published results."""
 
-    def __init__(self):
+    def __init__(self, market: Market = market_data.US):
+        self.market = market
         self.lock = Lock()
         self.worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="market-scan")
         self.job: dict | None = None
@@ -112,7 +128,7 @@ class ScanJobs:
 
     def current(self) -> Scan | None:
         with self.lock:
-            self.saved = snapshot_results(self.saved)
+            self.saved = snapshot_results(self.saved, self.market)
             return self.saved
 
     def status(self) -> dict | None:
@@ -123,7 +139,7 @@ class ScanJobs:
         with self.lock:
             if self.job and self.job["state"] == "running":
                 return self.job.copy()
-            self.job = {"id": uuid4().hex, "state": "running", "done": 0, "total": 0, "message": "Loading S&P 500 membership"}
+            self.job = {"id": uuid4().hex, "state": "running", "done": 0, "total": 0, "message": f"Loading {self.market.index_name} membership"}
             self.worker.submit(self._scan, rules, refresh)
             return self.job.copy()
 
@@ -136,7 +152,7 @@ class ScanJobs:
             self._update(done=done, total=total, message=f"Checked {done} of {total} symbols")
 
         try:
-            scan = run_market_scan(rules, refresh, report)
+            scan = run_market_scan(rules, refresh, report, self.market)
         except RuntimeError as error:
             self._update(state="failed", message=str(error))
         except Exception:
@@ -185,7 +201,12 @@ def _row(rank, item: Result) -> dict:
     }
 
 
-def _source(latest, histories=(), session=None, fallback=None) -> dict:
+def _latest(market: Market):
+    sessions = market_data.completed_sessions(1, market=market)
+    return sessions[-1] if len(sessions) else None
+
+
+def _source(latest, histories=(), session=None, fallback=None, market: Market = market_data.US) -> dict:
     last = max((item.last_download_at for item in histories if item.last_download_at is not None), default=fallback)
     count = sum(len(item.bars) for item in histories)
     fresh = sum(item.downloaded_sessions for item in histories)
@@ -200,7 +221,10 @@ def _source(latest, histories=(), session=None, fallback=None) -> dict:
         status = "Partial coverage"
     elif coverage:
         status = "Current" if coverage == {"Complete"} else next(iter(coverage))
-    return {"provider": market_data.DATA_PROVIDER, "latest_session": str(latest.date()), "downloaded_at": last, "source": source, "freshness": status}
+    return {
+        "provider": market_data.DATA_PROVIDER, "latest_session": str(latest.date()) if latest is not None else None,
+        "downloaded_at": last, "source": source, "freshness": status, "market": market.key, "timezone": market.timezone,
+    }
 
 
 def _summary(scan: Scan) -> dict:
@@ -224,12 +248,13 @@ def _setup(setup) -> dict:
 
 
 def create_app(*, research_path: Path = BUNDLE) -> FastAPI:
-    jobs = ScanJobs()
+    jobs = {key: ScanJobs(market) for key, market in MARKETS.items()}
 
     @asynccontextmanager
     async def lifespan(_):
         yield
-        jobs.worker.shutdown(wait=True)
+        for job in jobs.values():
+            job.worker.shutdown(wait=True)
 
     app = FastAPI(title="Range Radar", lifespan=lifespan)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "[::1]"])
@@ -243,69 +268,83 @@ def create_app(*, research_path: Path = BUNDLE) -> FastAPI:
         return await call_next(request)
 
     @app.get("/api/bootstrap")
-    def bootstrap():
-        scan = jobs.current()
-        latest = market_data.completed_sessions(1)[0]
+    def bootstrap(market: MarketKey = "us"):
+        selected = MARKETS[market]
+        scan = jobs[market].current()
+        latest = _latest(selected)
         with closing(market_data.open_store()) as db:
+            # Search covers every market. Each stock opens in its own market.
             members = {member.symbol: member for member in market_data.cached_universe(db)}
-            last = market_data.latest_cached_download(db)
+            last = market_data.latest_cached_download(db, selected)
         watchlist = market_data.read_watchlist()
         if scan:
             members.update((item.member.symbol, item.member) for item in scan.results)
         members.update((member.symbol, member) for member in watchlist)
+        with currency.using(selected.currency_symbol):
+            snapshot = _summary(scan) if scan else None
         return {
-            "snapshot": _summary(scan) if scan else None,
-            "source": _source(latest, [item.history for item in scan.results], scan.session) if scan else _source(latest, fallback=last),
+            "market": _market(selected), "markets": [_market(item) for item in MARKETS.values()],
+            "snapshot": snapshot,
+            "source": _source(latest, [item.history for item in scan.results], scan.session, market=selected) if scan
+            else _source(latest, fallback=last, market=selected),
             "symbols": [asdict(member) for member in sorted(members.values(), key=lambda member: member.symbol)],
-            "watchlist": watchlist, "job": jobs.status(),
-            "defaults": {"scan": asdict(RangeRules()), "setup": asdict(SetupRules()), "layers": asdict(ChartLayers())},
+            "watchlist": watchlist, "job": jobs[market].status(),
+            "defaults": {"scan": asdict(default_rules(selected)), "setup": asdict(SetupRules()), "layers": asdict(ChartLayers())},
             "fields": {"scan": _fields(SCAN_FIELDS), "setup": _fields(SETUP_FIELDS)},
         }
 
     @app.get("/api/source")
-    def source():
-        scan = jobs.current()
-        latest = market_data.completed_sessions(1)[0]
+    def source(market: MarketKey = "us"):
+        selected = MARKETS[market]
+        scan = jobs[market].current()
+        latest = _latest(selected)
         if scan:
-            return _source(latest, [item.history for item in scan.results], scan.session)
+            return _source(latest, [item.history for item in scan.results], scan.session, market=selected)
         with closing(market_data.open_store()) as db:
-            return _source(latest, fallback=market_data.latest_cached_download(db))
+            return _source(latest, fallback=market_data.latest_cached_download(db, selected), market=selected)
 
     @app.get("/api/scan")
-    def scan_status():
-        return jobs.status()
+    def scan_status(market: MarketKey = "us"):
+        return jobs[market].status()
 
     @app.post("/api/scan", status_code=202)
     def start_scan(request: ScanRequest):
-        rules = RangeRules(**request.rules.model_dump())
+        defaults = default_rules(MARKETS[request.market])
+        rules = RangeRules(**request.rules.model_dump()) if request.rules else defaults
         if rules.min_width_pct > rules.max_width_pct:
             raise HTTPException(422, "Minimum range width must be at or below the maximum.")
         if rules.reclaim_confirmation_closes >= rules.support_review_sessions:
             raise HTTPException(422, "Consecutive reclaim closes must be fewer than the support review sessions.")
-        return jobs.start(rules, request.refresh)
+        return jobs[request.market].start(rules, request.refresh)
 
     @app.post("/api/analysis")
     def analysis(request: ChartRequest):
-        scan = jobs.current()
+        market = market_data.market_for(request.symbol)
+        with currency.using(market.currency_symbol):
+            return _analysis(request, market)
+
+    def _analysis(request: ChartRequest, market: Market):
+        scan = jobs[market.key].current()
         if request.snapshot_id and (scan is None or request.snapshot_id != scan.id):
             raise HTTPException(409, "The scan changed. Select the symbol again in the latest results.")
-        rules = scan.rules if scan else RangeRules()
-        latest = market_data.completed_sessions(1)[0]
+        rules = scan.rules if scan else default_rules(market)
+        latest = _latest(market)
         item = next((item for item in scan.results if item.member.symbol == request.symbol), None) if scan else None
         session = scan.session if scan and item is not None else latest
         if item is None:
             with closing(market_data.open_store()) as db:
-                member = next((member for member in market_data.cached_universe(db) if member.symbol == request.symbol), None)
+                member = next((member for member in market_data.cached_universe(db, market) if member.symbol == request.symbol), None)
                 if member is None:
                     member = next((member for member in market_data.read_watchlist() if member.symbol == request.symbol), None)
                 if member is None:
-                    raise HTTPException(404, "Symbol is outside the local S&P 500 membership and watchlist.")
-                item = evaluate(member, market_data.cached_history(db, request.symbol, market_data.completed_sessions(rules.lookback)), rules)
+                    raise HTTPException(404, f"Symbol is outside the local {market.index_name} membership and watchlist.")
+                expected = market_data.completed_sessions(rules.lookback, market=market)
+                item = evaluate(member, market_data.cached_history(db, request.symbol, expected), rules)
         history = item.history
         full_bars = history.bars
         output = {
             "row": _row(None, item), "scanner_metrics": _metrics(item.assessment.metrics),
-            "source": _source(latest, [history], session),
+            "source": _source(latest, [history], session, market=market),
             "sessions": [value.date().isoformat() for value in full_bars.index],
             "as_of": None, "setup": None, "figure": None,
         }
@@ -341,12 +380,13 @@ def create_app(*, research_path: Path = BUNDLE) -> FastAPI:
 
     @app.put("/api/watchlist/{symbol}")
     def update_watchlist(symbol: str, request: WatchRequest):
-        scan = jobs.current()
         with closing(market_data.open_store()) as db:
             members = {member.symbol: member for member in market_data.cached_universe(db)}
         members.update((member.symbol, member) for member in market_data.read_watchlist())
-        if scan:
-            members.update((item.member.symbol, item.member) for item in scan.results)
+        for job in jobs.values():
+            scan = job.current()
+            if scan:
+                members.update((item.member.symbol, item.member) for item in scan.results)
         if symbol not in members:
             raise HTTPException(404, "Unknown local symbol.")
         market_data.set_watched(members[symbol], request.watched)

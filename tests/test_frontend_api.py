@@ -32,6 +32,19 @@ def seed_cached_universe(store):
     return sessions
 
 
+def seed_india_universe(store):
+    """Seed a small Nifty 500 stand-in on NSE sessions, including a symbol with "&"."""
+    sessions = market_data.completed_sessions(60, market=market_data.INDIA)
+    watch = cycling_bars(sessions)
+    watch["Volume"] = 300_000
+    candidates = {"ALFA.NS": ("Alfa India Ltd.", watch), "M&M.NS": ("Mahindra & Mahindra Ltd.", watch.copy())}
+    with closing(store()) as db, db:
+        market_data._put(db, market_data.INDIA.universe_key, json.dumps([[symbol, name] for symbol, (name, _) in candidates.items()]))
+        for symbol, (_, bars) in candidates.items():
+            market_data._put(db, "bars:" + symbol, bars.to_json(orient="split", date_format="iso", double_precision=15))
+    return sessions
+
+
 class FrontendApiTests(unittest.TestCase):
     def setUp(self):
         folder = self.enterContext(TemporaryDirectory())

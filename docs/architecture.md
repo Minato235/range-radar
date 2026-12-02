@@ -10,7 +10,8 @@ Range Radar runs locally as a React dashboard with a Streamlit fallback. A scan 
 | [scan_service.py](../scan_service.py) | Shared scan orchestration, ranking order, and atomic snapshot storage. |
 | [api.py](../api.py) | Loopback FastAPI layer for scan jobs, results, charts, simulation, documentation and watchlist. |
 | `frontend/` | Vite, React and TypeScript dashboard using selected shadcn/ui, Magic UI and Origin UI components. |
-| [market_data.py](../market_data.py) | S&P 500 membership, NYSE sessions, Yahoo daily OHLCV ingestion, validation, caching and watchlist storage. |
+| [market_data.py](../market_data.py) | Market definitions, S&P 500 and Nifty 500 membership, NYSE and NSE sessions, Yahoo daily OHLCV ingestion, validation, caching and watchlist storage. |
+| [currency.py](../currency.py) | Currency symbol for price text, set per market. |
 | [range_detection.py](../range_detection.py) | Range rules, pivot/zone selection, metrics, score and status decisions. |
 | [charts.py](../charts.py) | Plotly candlesticks, price zones and volume. |
 | [trade_setups.py](../trade_setups.py) and [setup_ui.py](../setup_ui.py) | Selected-symbol daily replay, chart layers and setup controls. Replay consumes the chart's existing validated history. |

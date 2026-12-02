@@ -5,6 +5,8 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
+from currency import price
+
 
 @dataclass(frozen=True)
 class RangeRules:
@@ -72,7 +74,7 @@ class SupportReview:
     def confirmation_rule(self) -> str:
         return (
             f"Require {self.required_closes} consecutive completed closes at or above "
-            f"${self.zone.high:.2f} after the latest close below support."
+            f"{price(self.zone.high)} after the latest close below support."
         )
 
     @property
@@ -80,7 +82,7 @@ class SupportReview:
         evidence = (
             f"{self.closing_breaks} closing break(s), {self.wick_violations} wick-only violation(s) "
             f"in {self.sessions} sessions against {self.reference.lower()} support "
-            f"${self.zone.low:.2f}–${self.zone.high:.2f}."
+            f"{price(self.zone.low)}–{price(self.zone.high)}."
         )
         if self.last_break is None:
             return f"{self.state} · {evidence}"

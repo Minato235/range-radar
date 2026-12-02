@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { NumberTicker } from "@/components/ui/number-ticker"
 import { TooltipProvider } from "@/components/ui/tooltip"
-import { errorMessage, jsonRequest, request, routeTo, STATUSES, usePreference, useRoute, type Bootstrap, type Docs, type Job, type Layers, type Member, type Rules, type Snapshot, type Source, type Status, type Theme } from "@/lib/radar"
+import { currencyOf, errorMessage, jsonRequest, marketOf, request, routeTo, STATUSES, usePreference, useRoute, type Bootstrap, type MarketKey, type Docs, type Job, type Layers, type Member, type Rules, type Snapshot, type Source, type Status, type Theme } from "@/lib/radar"
 
 const Learn = lazy(() => import("@/components/learn"))
 const ResearchDashboard = lazy(() => import("@/components/research-dashboard"))
@@ -27,7 +27,12 @@ export function App() {
   const [selected, setSelected] = useState("")
   const [systemDark, setSystemDark] = useState(() => matchMedia("(prefers-color-scheme: dark)").matches)
   const [theme, setTheme] = usePreference<Theme>("theme", "Dark")
-  const [scanPrefs, setScanPrefs] = usePreference<Rules>("scan-rules", {})
+  const [marketPref, setMarketPref] = usePreference<MarketKey>("market", "us")
+  const market: MarketKey = marketPref === "in" ? "in" : "us"
+  // Each market keeps its own scan filters. The US filters keep their original storage key.
+  const [usScanPrefs, setUsScanPrefs] = usePreference<Rules>("scan-rules", {})
+  const [inScanPrefs, setInScanPrefs] = usePreference<Rules>("scan-rules-in", {})
+  const [scanPrefs, setScanPrefs] = market === "in" ? [inScanPrefs, setInScanPrefs] : [usScanPrefs, setUsScanPrefs]
   const [setupPrefs, setSetupPrefs] = usePreference<Rules>("setup-rules", {})
   const [layerPrefs, setLayerPrefs] = usePreference<Partial<Layers>>("chart-layers", {})
   const [statuses, setStatuses] = usePreference<Status[]>("statuses", ["Watch", "Wait"])
@@ -40,14 +45,23 @@ export function App() {
 
   const reload = useCallback(async () => {
     try {
-      const value = await request<Bootstrap>("bootstrap")
+      const value = await request<Bootstrap>("bootstrap?market=" + market)
       setData(value)
       setJob(value.job)
       setLoadError("")
     } catch (error) {
       setLoadError(errorMessage(error))
     }
-  }, [])
+  }, [market])
+
+  function chooseMarket(value: MarketKey) {
+    if (value === market) return
+    setData(null)
+    setJob(null)
+    setSelected("")
+    setActionError("")
+    setMarketPref(value)
+  }
 
   useEffect(() => {
     void reload()
@@ -66,7 +80,7 @@ export function App() {
     let timer = 0
     async function poll() {
       try {
-        const value = await request<Job | null>("scan")
+        const value = await request<Job | null>("scan?market=" + market)
         if (!active) return
         if (value?.state === "running") {
           setActionError(previous => previous.startsWith("Scan progress is temporarily unavailable.") ? "" : previous)
@@ -87,7 +101,7 @@ export function App() {
     }
     timer = window.setTimeout(poll, 300)
     return () => { active = false; window.clearTimeout(timer) }
-  }, [runningId, reload])
+  }, [runningId, reload, market])
 
   useEffect(() => {
     const media = matchMedia("(prefers-color-scheme: dark)")
@@ -104,8 +118,8 @@ export function App() {
   useEffect(() => {
     const update = () => {
       if (document.visibilityState !== "visible") return
-      void request<Source>("source").then(source => setData(previous => {
-        if (!previous) return previous
+      void request<Source>("source?market=" + market).then(source => setData(previous => {
+        if (!previous || previous.market.key !== source.market) return previous
         if (!previous.snapshot) return { ...previous, source }
         const displayed = previous.source
         return { ...previous, source: {
@@ -117,7 +131,7 @@ export function App() {
     const timer = window.setInterval(update, 60_000)
     document.addEventListener("visibilitychange", update)
     return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", update) }
-  }, [])
+  }, [market])
 
   const snapshot = data?.snapshot || null
   const rows = snapshot?.rows ?? []
@@ -128,7 +142,7 @@ export function App() {
   const setupRules = useMemo(() => ({ ...data?.defaults.setup, ...setupPrefs }), [data?.defaults.setup, setupPrefs])
   const layers = useMemo(() => ({ ...data?.defaults.layers, ...layerPrefs }) as Layers, [data?.defaults.layers, layerPrefs])
   const instrumentProps = {
-    snapshotId: snapshot?.id, latestSession: data?.source.latest_session, setupRules, layers,
+    snapshotId: snapshot?.id, latestSession: data?.source.latest_session ?? undefined, setupRules, layers,
     setLayer: (key: keyof Layers, value: boolean) => setLayerPrefs(previous => ({ ...previous, [key]: value })),
     setRule: (key: string, value: number) => setSetupPrefs(previous => ({ ...previous, [key]: value })),
     fields: data?.fields.setup ?? [], dark,
@@ -143,7 +157,7 @@ export function App() {
     }
     setScanStarting(true)
     try {
-      const value = await request<Job>("scan", jsonRequest({ rules: scanRules, refresh }))
+      const value = await request<Job>("scan", jsonRequest({ rules: scanRules, refresh, market }))
       setJob(value)
       setRefresh(false)
       return true
@@ -164,8 +178,10 @@ export function App() {
   }
 
   const isWatched = (symbol: string) => Boolean(data?.watchlist.some(member => member.symbol === symbol))
-  const analysis = (symbol: string, compact = false) => <StockAnalysis key={(snapshot?.id ?? "cache") + ":" + symbol}
-    {...instrumentProps} symbol={symbol} compact={compact} watched={isWatched(symbol)}
+  // A stock from the other market (opened from search or the watchlist) is analyzed without this market's scan.
+  const scanFor = (symbol: string) => symbol && marketOf(symbol) === market ? snapshot?.id : undefined
+  const analysis = (symbol: string, compact = false) => <StockAnalysis key={(scanFor(symbol) ?? "cache") + ":" + symbol}
+    {...instrumentProps} snapshotId={scanFor(symbol)} latestSession={scanFor(symbol) ? data?.source.latest_session ?? undefined : undefined} symbol={symbol} compact={compact} watched={isWatched(symbol)}
     watchBusy={watchPending === symbol} onWatch={value => void watch(symbol, value)} />
   function selectFromScanner(symbol: string) {
     setSelected(symbol)
@@ -187,8 +203,13 @@ export function App() {
           {data && <>
             {(page === "overview" || page === "scanner") && <>
               <div className="page-heading">
-                <div><h1>{page === "overview" ? "Market overview" : "Market Scanner"}</h1><p>S&P 500 · Daily range research</p></div>
+                <div><h1>{page === "overview" ? "Market overview" : "Market Scanner"}</h1><p>{data.market.index_name} · Daily range research</p></div>
                 <div className="page-actions">
+                  <label className="market-select">Market
+                    <select aria-label="Market" value={market} disabled={busy} onChange={event => chooseMarket(event.target.value as MarketKey)}>
+                      {data.markets.map(item => <option key={item.key} value={item.key}>{item.label}</option>)}
+                    </select>
+                  </label>
                   <ScanFilters fields={data.fields.scan} rules={scanRules} onChange={(key, value) => setScanPrefs(previous => ({ ...previous, [key]: value }))}
                     refresh={refresh} onRefresh={setRefresh} onSubmit={startScan} busy={busy} open={filtersOpen} setOpen={value => {setActionError(""); setFiltersOpen(value)}}
                     defaults={data.defaults.scan} onReset={() => {setScanPrefs({}); setRefresh(false); setActionError("")}} error={actionError} />
@@ -198,9 +219,9 @@ export function App() {
               <SourceStrip source={data.source} />
               {job && <ScanProgress job={job} />}
               {snapshot?.note && <Notice>{snapshot.note}</Notice>}
-              {page === "overview" && <Overview snapshot={snapshot} onStatuses={setStatuses} />}
+              {page === "overview" && <Overview snapshot={snapshot} onStatuses={setStatuses} timeZone={data.market.timezone} />}
               {page === "scanner" && (snapshot ? <>
-                <div className="snapshot-meta"><SnapshotLabel snapshot={snapshot} /><Help topic="glossary/scan-summary" /></div>
+                <div className="snapshot-meta"><SnapshotLabel snapshot={snapshot} timeZone={data.market.timezone} /><Help topic="glossary/scan-summary" /></div>
                 <SplitWorkspace split={split} onSplit={setSplit} left={<ScannerTable snapshot={snapshot}
                   selected={selectedSymbol} onSelect={selectFromScanner} watched={data.watchlist.map(member => member.symbol)}
                   statuses={statuses} onStatuses={setStatuses} />} right={<div id="scanner-analysis">{analysis(selectedSymbol, true)}</div>} />
@@ -216,7 +237,8 @@ export function App() {
             </section>}
             {page === "watchlist" && <Watchlist members={data.watchlist} rows={rows} onWatch={(symbol, value) => void watch(symbol, value)} pending={watchPending} />}
             {page === "simulator" && <SimulatorPage key={(arg1 || "") + ":" + (arg2 || "") + ":" + (snapshot?.id || "")}
-              symbol={arg1} asOf={arg2} snapshotId={snapshot?.id} setupRules={setupRules} />}
+              symbol={arg1} asOf={arg2} snapshotId={scanFor(arg1 || "")} setupRules={setupRules}
+              currency={arg1 ? currencyOf(arg1) : data.market.currency} />}
             {page === "learn" && !docsError && <Suspense fallback={<Loading label="Loading documentation" />}><Learn docs={docs} documentId={arg1} sectionId={arg2} /></Suspense>}
             {page === "backtesting" && <Suspense fallback={<Loading label="Loading historical research" />}>
               <ResearchDashboard section={arg1} focus={arg2} dark={dark} />
@@ -231,7 +253,7 @@ export function App() {
 
 const overviewFilters: Status[][] = [[...STATUSES], ["Watch"], ["Wait"], ["Reject"]]
 
-function Overview({ snapshot, onStatuses }: { snapshot: Snapshot | null; onStatuses: (value: Status[]) => void }) {
+function Overview({ snapshot, onStatuses, timeZone }: { snapshot: Snapshot | null; onStatuses: (value: Status[]) => void; timeZone: string }) {
   const values = [snapshot?.rows.length ?? 0, snapshot?.counts.Watch ?? 0, snapshot?.counts.Wait ?? 0, snapshot?.counts.Reject ?? 0]
   const previous = useRef(values)
   const starts = useRef(values)
@@ -244,7 +266,7 @@ function Overview({ snapshot, onStatuses }: { snapshot: Snapshot | null; onStatu
   const labels = ["Stocks scanned", "Watch", "Wait", "Reject"]
   return <section className="overview">
     {snapshot ? <>
-      <div className="snapshot-meta"><SnapshotLabel snapshot={snapshot} /><Help topic="glossary/scan-summary" /></div>
+      <div className="snapshot-meta"><SnapshotLabel snapshot={snapshot} timeZone={timeZone} /><Help topic="glossary/scan-summary" /></div>
       <div className="overview-stats">{labels.map((label, index) => <a key={label} className="overview-stat-link" href={routeTo("scanner")}
         onClick={() => onStatuses(overviewFilters[index])} aria-label={`${label}: ${values[index]} stocks. Open in Market Scanner`}>
         <Card className={"overview-stat overview-stat-" + index}>

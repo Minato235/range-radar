@@ -4,14 +4,15 @@ import { Card } from "./ui/card"
 import { CurrencyInput } from "./ui/currency-input"
 import { Progress } from "./ui/progress"
 import { Help, Notice } from "./shared"
-import { errorMessage, fixed, int, jsonRequest, money, request, type Levels, type Prices, type Scenario } from "@/lib/radar"
+import { currencySymbol, errorMessage, fixed, int, jsonRequest, money, request, type Levels, type Prices, type Scenario } from "@/lib/radar"
 
 type Inputs = Record<keyof Prices | "budget", string>
 
-export function TradeSimulator({ initial, onScenario, compact = false }: {
+export function TradeSimulator({ initial, onScenario, compact = false, currency = "USD" }: {
   initial?: Levels | null
   onScenario?: (prices: Prices | null) => void
   compact?: boolean
+  currency?: string
 }) {
   const [inputs, setInputs] = useState<Inputs>(() => ({
     entry: initial ? String(initial.entry) : "",
@@ -60,18 +61,18 @@ export function TradeSimulator({ initial, onScenario, compact = false }: {
     <div className="simulator-grid">
       <div className="simulator-fields">
         {([["entry", "Entry"], ["target", "Profit target"], ["stop", "Stop-loss"], ["budget", "Position budget"]] as const).map(([key, label]) =>
-          <CurrencyInput key={key} label={label} value={inputs[key]} onChange={value => setInputs(previous => ({ ...previous, [key]: value }))} />)}
+          <CurrencyInput key={key} label={label} symbol={currencySymbol(currency)} value={inputs[key]} onChange={value => setInputs(previous => ({ ...previous, [key]: value }))} />)}
       </div>
       <div className="simulator-result" aria-live="polite" aria-busy={busy}>
         <div className="pnl-metrics">
-          <div><span>Potential profit</span><strong className="positive" data-testid="target-pnl">{result ? "+" + money(reward) : "—"}</strong><small>{result ? "+" + fixed(Number(result.return_pct), 2) + "%" : "At target"}</small></div>
-          <div><span>Potential loss</span><strong className="negative" data-testid="stop-pnl">{result ? "−" + money(risk) : "—"}</strong><small>{result ? "−" + fixed(Number(result.risk_pct), 2) + "%" : "At stop"}</small></div>
+          <div><span>Potential profit</span><strong className="positive" data-testid="target-pnl">{result ? "+" + money(reward, currency) : "—"}</strong><small>{result ? "+" + fixed(Number(result.return_pct), 2) + "%" : "At target"}</small></div>
+          <div><span>Potential loss</span><strong className="negative" data-testid="stop-pnl">{result ? "−" + money(risk, currency) : "—"}</strong><small>{result ? "−" + fixed(Number(result.risk_pct), 2) + "%" : "At stop"}</small></div>
         </div>
         <div className="reward-ratio"><span>Reward / risk <Help topic="glossary/reward-to-risk" /></span><strong data-testid="reward-risk">{result ? fixed(Number(result.reward_to_risk), 2) + ":1" : "—"}</strong></div>
         <div className="comparison-bar"><span>Reward</span><Progress className="reward-bar" aria-label="Reward" value={max ? reward / max * 100 : 0} /></div>
         <div className="comparison-bar"><span>Risk</span><Progress className="risk-bar" aria-label="Risk" value={max ? risk / max * 100 : 0} /></div>
         <div className="sizing">
-          {result ? <><b>{int.format(result.shares)} whole shares</b><span>{money(result.capital_used)} capital used</span><span>{money(result.risk_per_share)} risk / share</span></> : <span>Enter prices and a budget to calculate a scenario.</span>}
+          {result ? <><b>{int.format(result.shares)} whole shares</b><span>{money(result.capital_used, currency)} capital used</span><span>{money(result.risk_per_share, currency)} risk / share</span></> : <span>Enter prices and a budget to calculate a scenario.</span>}
         </div>
       </div>
     </div>

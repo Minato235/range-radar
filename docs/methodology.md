@@ -28,7 +28,14 @@ The volume window, 14 true ranges, score weights, and saturation points are fixe
 
 ## Data and cache
 
-The scan uses the current S&P 500 constituent list and daily Yahoo Finance OHLCV through yfinance. The XNYS calendar determines which sessions have completed in New York time.
+The scan covers one market at a time, selected with **Market** above the scanner. Both markets use daily Yahoo Finance OHLCV through yfinance.
+
+| Market | Membership | Sessions | Currency | Default minimum average volume |
+| --- | --- | --- | --- | --- |
+| US · S&P 500 | Current [S&P 500 constituent table](https://en.wikipedia.org/wiki/List_of_S%26P_500_companies) | XNYS calendar, completed in New York time | USD | 2,000,000 shares |
+| India · Nifty 500 | Current [Nifty 500 constituent list](https://www.niftyindices.com/IndexConstituent/ind_nifty500list.csv) from NSE Indices, with Yahoo's `.NS` suffix | XBOM (NSE/BSE) calendar, completed at the 15:30 IST close | INR | 200,000 shares |
+
+The installed exchange calendar lists Indian holidays through December 31, 2026. After that date, the Indian sessions are the dates on which Yahoo reports a Nifty 50 (`^NSEI`) daily bar, once 15:30 IST has passed. These dates are cached for 15 minutes. A missing index bar is therefore treated as a closed market. Upgrading `exchange_calendars` with a newer holiday list restores the calendar for the dates it covers. Each market has its own saved scan, filters and scan job. Search and the watchlist cover both markets, and each stock is analyzed on its own market's sessions and currency. Range, setup and simulator formulas are identical in both markets. The other thresholds are percentages, ATR multiples or session counts.
 
 The membership snapshot is cached for 24 hours. A failed refresh can reuse the old snapshot with a warning. A first-time membership failure aborts the scan. The scanner accepts 490–520 distinct normalized symbols as a guard against a bad membership table. It requests yfinance daily bars with `auto_adjust=False` and reads Yahoo's OHLC and volume columns. Yahoo's OHLC already reflects split adjustments. The scanner omits Yahoo's separate dividend-adjusted `Adj Close` column. The provider can still revise history. [yfinance price adjustments](https://ranaroussi.github.io/yfinance/advanced/price_adjustment.html)
 

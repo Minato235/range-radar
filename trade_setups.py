@@ -4,6 +4,7 @@ from dataclasses import dataclass, replace
 
 import pandas as pd
 
+from currency import price
 from range_detection import (
     Assessment, RangeMetrics, RangeRules, SupportReview, Zone, assess_range, confirmed_pivot_indices,
     controlling_support, review_support,
@@ -166,7 +167,7 @@ def _retest(
 ) -> tuple[Setup, bool]:
     metrics = active.metrics
     band = metrics.resistance
-    invalidation = f"A daily close below ${band.low:.2f} invalidates the breakout reference."
+    invalidation = f"A daily close below {price(band.low)} invalidates the breakout reference."
     if close < band.low:
         return Setup(
             "Invalidation", "Reject", "Price closed below the former resistance zone.",
@@ -177,7 +178,7 @@ def _retest(
     levels, plan_failure = _trade_plan(metrics, rules, watch_pct, breakout=True)
     confirmation = (
         f"Within {rules.retest_window} sessions, a later bar must touch "
-        f"${band.low:.2f}–${ceiling:.2f} and a daily close must recover to at least ${band.high:.2f}."
+        f"{price(band.low)}–{price(ceiling)} and a daily close must recover to at least {price(band.high)}."
     )
     if not active.touched:
         return Setup(
@@ -267,7 +268,7 @@ def analyze_setups(
                 current = Setup(
                     "Breakdown", "Reject", "The close broke below the prior range's support.",
                     review.confirmation_rule,
-                    f"The prior range was invalidated below ${s.low:.2f}.", reference,
+                    f"The prior range was invalidated below {price(s.low)}.", reference,
                     support_review=review, invalidation_price=s.low,
                 )
                 emit = True
@@ -275,10 +276,10 @@ def analyze_setups(
                 check = check_breakout(reference, close, float(bar["Volume"]), float(history["Volume"].iloc[i - 20:i].mean()), rules)
                 threshold, volume_multiple = check.minimum_close, check.relative_volume
                 volume_text = f"{volume_multiple:.2f}×" if volume_multiple is not None else "unavailable"
-                reason = f"Close ${close:.2f} vs. ${threshold:.2f} required. Relative volume {volume_text}."
+                reason = f"Close {price(close)} vs. {price(threshold)} required. Relative volume {volume_text}."
                 confirmed = check.rejection is None
                 confirmation = (
-                    f"Require a close above ${r.high:.2f}, at least ${threshold:.2f}, with volume "
+                    f"Require a close above {price(r.high)}, at least {price(threshold)}, with volume "
                     f"at least {rules.breakout_volume_multiple:g}× the prior 20-session mean."
                 )
                 levels, plan_failure = None, ""
@@ -294,7 +295,7 @@ def analyze_setups(
                     reason += " The bar did not confirm a breakout."
                 current = Setup(
                     "Breakout", "Wait" if confirmed and not plan_failure else "Reject", reason, confirmation,
-                    f"A close below ${r.low:.2f} invalidates the breakout reference.",
+                    f"A close below {price(r.low)} invalidates the breakout reference.",
                     reference, levels, invalidation_price=r.low,
                 )
             else:
@@ -314,7 +315,7 @@ def _range_setup(assessment: Assessment, close: float, rules: SetupRules, watch_
         return Setup(
             "Reclaim pending" if review.state == "Reclaim pending" else "Support break",
             "Reject", review.summary, review.confirmation_rule,
-            f"A close below ${review.zone.low:.2f} resets the reclaim.",
+            f"A close below {price(review.zone.low)} resets the reclaim.",
             metrics, support_review=review, invalidation_price=review.zone.low,
         )
     if not metrics or assessment.status == "Reject":
@@ -325,7 +326,7 @@ def _range_setup(assessment: Assessment, close: float, rules: SetupRules, watch_
     if close > metrics.resistance.high:
         return Setup(
             "No setup", "Wait", "Price is above the range without a confirmed pre-bar breakout.",
-            "Wait for a newly qualified setup.", f"Range support begins at ${metrics.support.low:.2f}.",
+            "Wait for a newly qualified setup.", f"Range support begins at {price(metrics.support.low)}.",
             metrics, support_review=review,
         )
     levels, plan_failure = _trade_plan(metrics, rules, watch_pct, support_review=review)
@@ -340,13 +341,13 @@ def _range_setup(assessment: Assessment, close: float, rules: SetupRules, watch_
     else:
         confirmation = (
             f"Look for a completed close in the hypothetical entry zone "
-            f"${levels.entry_low:.2f}–${levels.entry_high:.2f} with support still holding."
+            f"{price(levels.entry_low)}–{price(levels.entry_high)} with support still holding."
         )
     if reclaimed:
         confirmation = f"{review.confirmation_rule} {confirmation}"
     boundary = max(metrics.support.low, review.zone.low) if reclaimed else metrics.support.low
     return Setup(
         "Reclaimed support" if reclaimed else "Range-bound", status, reason, confirmation,
-        f"A daily close below ${boundary:.2f} invalidates the range.", metrics, levels,
+        f"A daily close below {price(boundary)} invalidates the range.", metrics, levels,
         support_review=review, invalidation_price=boundary,
     )

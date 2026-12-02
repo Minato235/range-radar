@@ -6,7 +6,12 @@ export type Member = { symbol: string; name: string }
 export type Rules = Record<string, number>
 export type Layers = Record<"patterns" | "zones" | "trendlines" | "pivots" | "trade_levels" | "detailed", boolean>
 export type Field = { key: string; label: string; min: number; max: number | null; step: number; topic: string }
-export type Source = { provider: string; latest_session: string; downloaded_at: number | null; source: string; freshness: string }
+export type MarketKey = "us" | "in"
+export type Market = { key: MarketKey; label: string; index_name: string; currency: string; timezone: string }
+export type Source = {
+  provider: string; latest_session: string | null; downloaded_at: number | null; source: string; freshness: string
+  market?: MarketKey; timezone?: string
+}
 export type Review = { state: string; summary: string; confirmation: string }
 export type Row = Member & {
   rank: number | null; status: Status; reason: string; quality: number | null; width: number | null
@@ -19,6 +24,7 @@ export type Snapshot = {
 }
 export type Job = { id: string; state: "running" | "failed" | "complete"; done: number; total: number; message: string }
 export type Bootstrap = {
+  market: Market; markets: Market[]
   snapshot: Snapshot | null; source: Source; symbols: Member[]; watchlist: Member[]; job: Job | null
   defaults: { scan: Rules; setup: Rules; layers: Layers }; fields: { scan: Field[]; setup: Field[] }
 }
@@ -50,13 +56,23 @@ export const STATUSES: Status[] = ["Watch", "Wait", "Reject"]
 export const themeChoices = ["System", "Light", "Dark"] as const
 export type Theme = typeof themeChoices[number]
 export const int = new Intl.NumberFormat("en-US")
-const dollars = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" })
-export const money = (value: number | string | null) => value === null ? "—" : dollars.format(Number(value))
+const currencies: Record<string, Intl.NumberFormat> = {
+  USD: new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }),
+  INR: new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" }),
+}
+export const money = (value: number | string | null, currency = "USD") =>
+  value === null ? "—" : (currencies[currency] ?? currencies.USD).format(Number(value))
+// Yahoo NSE symbols end in .NS. Everything else is a US listing.
+export const marketOf = (symbol: string): MarketKey => symbol.endsWith(".NS") ? "in" : "us"
+export const currencyOf = (symbol: string) => marketOf(symbol) === "in" ? "INR" : "USD"
+export const currencySymbol = (currency: string) => currency === "INR" ? "₹" : "$"
 export const fixed = (value: number | null, digits = 1) => value === null ? "—" : value.toFixed(digits)
 export const percent = (value: number | null) => value === null ? "—" : fixed(value) + "%"
 export const volume = (value: number | null) => value === null ? "—" : fixed(value / 1e6, 2) + "M"
-const eastern = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/New_York", timeZoneName: "short" })
-export const downloaded = (value: number | null) => value === null ? "None recorded" : eastern.format(value * 1000)
+const clock = (timeZone: string) => new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", timeZone, timeZoneName: "short" })
+const clocks: Record<string, Intl.DateTimeFormat> = {}
+export const downloaded = (value: number | null, timeZone = "America/New_York") =>
+  value === null ? "None recorded" : (clocks[timeZone] ??= clock(timeZone)).format(value * 1000)
 
 export async function request<T>(url: string, options?: RequestInit): Promise<T> {
   const response = await fetch("/api/" + url, options)

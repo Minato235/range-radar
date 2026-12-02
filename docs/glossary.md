@@ -14,7 +14,7 @@ The counts cover the whole scan, even when the results table hides a status. A s
 
 ## Symbol
 
-A symbol is a ticker for a security in the S&P 500 membership list used by the scan.
+A symbol is a ticker for a security in the S&P 500 or Nifty 500 membership list used by the scan. NSE symbols keep their exchange spelling with Yahoo's `.NS` suffix, as in M&M → M&M.NS.
 
 Some companies have more than one listed share class. The app converts dots to hyphens for Yahoo Finance, as in BRK.B → BRK-B.
 
@@ -56,7 +56,7 @@ With midpoints of $95 and $105, a $98 close is 30%. A close outside the midpoint
 
 ## Average daily volume
 
-Average daily volume is the arithmetic mean of the last 20 completed sessions' reported share volumes. The result must strictly exceed the configured minimum.
+Average daily volume is the arithmetic mean of the last 20 completed sessions' reported share volumes. The result must strictly exceed the configured minimum. The default minimum is 2,000,000 shares for the S&P 500 and 200,000 shares for the Nifty 500.
 
 The table's **Avg vol · M** expresses this average in millions of shares per session. A value of 2.50 means 2.5 million shares per session, before display rounding. The filter uses share volume rather than dollar turnover.
 

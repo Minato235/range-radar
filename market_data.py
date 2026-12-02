@@ -1,4 +1,4 @@
-"""S&P 500 membership, exchange sessions, and a local daily-bar cache."""
+"""Index membership (S&P 500 and Nifty 500), exchange sessions, and a local daily-bar cache."""
 
 from contextlib import closing
 from dataclasses import dataclass, replace
@@ -19,10 +19,40 @@ import yfinance as yf
 COLUMNS = ["Open", "High", "Low", "Close", "Volume"]
 DATA_PROVIDER = "Yahoo Finance (yfinance)"
 UNIVERSE_URL = "https://en.wikipedia.org/wiki/List_of_S%26P_500_companies"
+NIFTY_500_URL = "https://www.niftyindices.com/IndexConstituent/ind_nifty500list.csv"
 LOCAL_DIR = Path(__file__).resolve().parent / ".range-radar"
 DATABASE = LOCAL_DIR / "radar.sqlite3"
 BATCH_SIZE = 25
 RETRY_AFTER_SECONDS = 900
+
+
+@dataclass(frozen=True)
+class Market:
+    key: str
+    label: str
+    index_name: str
+    exchange: str
+    timezone: str
+    currency: str
+    currency_symbol: str
+    universe_key: str
+    min_average_volume: int
+    suffix: str = ""
+    # Daily bars of this symbol supply trading sessions after the holiday calendar ends.
+    reference_symbol: str | None = None
+
+
+US = Market("us", "US · S&P 500", "S&P 500", "XNYS", "America/New_York", "USD", "$", "sp500", 2_000_000)
+INDIA = Market(
+    "in", "India · Nifty 500", "Nifty 500", "XBOM", "Asia/Kolkata", "INR", "₹", "nifty500", 200_000,
+    suffix=".NS", reference_symbol="^NSEI",
+)
+MARKETS = {market.key: market for market in (US, INDIA)}
+
+
+def market_for(symbol: str) -> Market:
+    """Yahoo NSE symbols end in .NS. Everything else belongs to the US market."""
+    return INDIA if symbol.endswith(INDIA.suffix) else US
 
 
 @dataclass(frozen=True)
@@ -64,47 +94,99 @@ def _put(db: sqlite3.Connection, key: str, value: str) -> float:
     return updated
 
 
-def load_universe(db: sqlite3.Connection) -> tuple[list[Member], str | None]:
-    cached = _get(db, "sp500")
+def _fetch_members(market: Market) -> dict[str, str]:
+    headers = {"User-Agent": "RangeRadar/0.1 (local research)"}
+    if market is INDIA:
+        response = requests.get(NIFTY_500_URL, headers=headers, timeout=12)
+        response.raise_for_status()
+        frame = pd.read_csv(StringIO(response.text))
+        # NSE symbols such as M&M and BAJAJ-AUTO are used unchanged with Yahoo's .NS suffix.
+        return {
+            str(symbol).strip() + market.suffix: str(name).strip()
+            for symbol, name in frame[["Symbol", "Company Name"]].itertuples(index=False, name=None)
+        }
+    response = requests.get(UNIVERSE_URL, headers=headers, timeout=12)
+    response.raise_for_status()
+    frame = pd.read_html(StringIO(response.text), attrs={"id": "constituents"})[0]
+    return {
+        str(row.Symbol).strip().replace(".", "-"): str(row.Security).strip()
+        for row in frame[["Symbol", "Security"]].itertuples(index=False)
+    }
+
+
+def load_universe(db: sqlite3.Connection, market: Market = US) -> tuple[list[Member], str | None]:
+    cached = _get(db, market.universe_key)
     if cached and time.time() - cached[1] < 86400:
         return [Member(*item) for item in json.loads(cached[0])], None
     try:
-        response = requests.get(UNIVERSE_URL, headers={"User-Agent": "RangeRadar/0.1 (local research)"}, timeout=12)
-        response.raise_for_status()
-        frame = pd.read_html(StringIO(response.text), attrs={"id": "constituents"})[0]
-        members = {
-            str(row.Symbol).strip().replace(".", "-"): str(row.Security).strip()
-            for row in frame[["Symbol", "Security"]].itertuples(index=False)
-        }
+        members = _fetch_members(market)
         if not 490 <= len(members) <= 520:
-            raise ValueError(f"Unexpected S&P 500 membership count ({len(members)}).")
+            raise ValueError(f"Unexpected {market.index_name} membership count ({len(members)}).")
     except (requests.RequestException, ValueError, KeyError, IndexError) as error:
         if cached:
-            age = pd.Timestamp(cached[1], unit="s", tz="UTC").tz_convert("America/New_York")
-            note = f"S&P 500 membership refresh failed. Using the snapshot from {age:%b %d, %Y %H:%M %Z}."
+            age = pd.Timestamp(cached[1], unit="s", tz="UTC").tz_convert(market.timezone)
+            note = f"{market.index_name} membership refresh failed. Using the snapshot from {age:%b %d, %Y %H:%M %Z}."
             return [Member(*item) for item in json.loads(cached[0])], note
-        raise RuntimeError(f"Could not load S&P 500 membership: {error}") from error
+        raise RuntimeError(f"Could not load {market.index_name} membership: {error}") from error
     with db:
-        _put(db, "sp500", json.dumps(sorted(members.items())))
+        _put(db, market.universe_key, json.dumps(sorted(members.items())))
     return [Member(symbol, members[symbol]) for symbol in sorted(members)], None
 
 
-def cached_universe(db: sqlite3.Connection) -> list[Member]:
-    """Return known symbols without refreshing membership or requesting price bars."""
-    entry = _get(db, "sp500")
-    return [Member(*item) for item in json.loads(entry[0])] if entry else []
+def cached_universe(db: sqlite3.Connection, market: Market | None = None) -> list[Member]:
+    """Return known symbols without refreshing membership or requesting price bars. None returns every market."""
+    members = []
+    for item in (market,) if market else MARKETS.values():
+        entry = _get(db, item.universe_key)
+        if entry:
+            members.extend(Member(*row) for row in json.loads(entry[0]))
+    return members
 
 
-def completed_sessions(count: int, now: pd.Timestamp | None = None) -> pd.DatetimeIndex:
+def _reference_sessions(market: Market, calendar, after: pd.Timestamp, now: pd.Timestamp) -> pd.DatetimeIndex:
+    """Sessions after the holiday calendar ends, taken from the dates the reference index traded."""
+    key = f"sessions:{market.reference_symbol}"
+    local_date = now.tz_convert(market.timezone).normalize().tz_localize(None)
+    with closing(open_store()) as db:
+        cached = _get(db, key)
+        dates = set(json.loads(cached[0])) if cached else set()
+        if not cached or time.time() - cached[1] > RETRY_AFTER_SECONDS:
+            try:
+                yf.set_tz_cache_location(str(LOCAL_DIR / "yfinance"))
+                raw = yf.download(
+                    market.reference_symbol, start=(after + timedelta(days=1)).strftime("%Y-%m-%d"),
+                    end=(local_date + timedelta(days=1)).strftime("%Y-%m-%d"), interval="1d",
+                    auto_adjust=False, progress=False, timeout=8, multi_level_index=False,
+                )
+                dates |= {day.date().isoformat() for day in clean_bars(raw if raw is not None else pd.DataFrame()).index}
+            except Exception:
+                # Keep the dates already known. The scan reports any resulting gaps as coverage.
+                pass
+            with db:
+                _put(db, key, json.dumps(sorted(dates)))
+    close = calendar.close_times[-1][1]
+    sessions = sorted(pd.Timestamp(day) for day in dates if pd.Timestamp(day) > after)
+    return pd.DatetimeIndex([
+        day for day in sessions
+        if pd.Timestamp.combine(day.date(), close).tz_localize(market.timezone) <= now
+    ])
+
+
+def completed_sessions(count: int, now: pd.Timestamp | None = None, market: Market | None = None) -> pd.DatetimeIndex:
     now = pd.Timestamp.now(tz="UTC") if now is None else now
-    calendar = xcals.get_calendar("XNYS")
-    local_date = now.tz_convert("America/New_York").normalize().tz_localize(None)
+    market = market or US
+    calendar = xcals.get_calendar(market.exchange)
+    local_date = now.tz_convert(market.timezone).normalize().tz_localize(None)
     # A year of sessions is usually 252, so leave enough space for holidays.
     start = local_date - timedelta(days=count * 2 + 14)
-    sessions = calendar.sessions_in_range(start, local_date)
+    last = calendar.last_session.tz_localize(None) if calendar.last_session.tz else calendar.last_session
+    sessions = calendar.sessions_in_range(start, min(local_date, last)) if start <= last else pd.DatetimeIndex([])
     while len(sessions) and calendar.session_close(sessions[-1]) > now:
         sessions = sessions[:-1]
-    return sessions[-count:].tz_localize(None)
+    sessions = sessions.tz_localize(None) if sessions.tz else sessions
+    if local_date > last and market.reference_symbol:
+        sessions = sessions.append(_reference_sessions(market, calendar, last, now))
+    return sessions[-count:]
 
 
 def clean_bars(raw: pd.DataFrame) -> pd.DataFrame:
@@ -152,8 +234,13 @@ def cached_history(db: sqlite3.Connection, symbol: str, expected: pd.DatetimeInd
     return replace(check_history(bars, expected), last_download_at=updated)
 
 
-def latest_cached_download(db: sqlite3.Connection) -> float | None:
-    return db.execute("SELECT max(updated) FROM cache WHERE key LIKE 'bars:%'").fetchone()[0]
+def latest_cached_download(db: sqlite3.Connection, market: Market | None = None) -> float | None:
+    query = "SELECT max(updated) FROM cache WHERE key LIKE 'bars:%'"
+    if market is INDIA:
+        query += " AND key LIKE 'bars:%.NS'"
+    elif market is not None:
+        query += " AND key NOT LIKE 'bars:%.NS'"
+    return db.execute(query).fetchone()[0]
 
 
 def load_histories(db, symbols, expected, refresh=False, progress=lambda *_: None):

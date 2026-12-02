@@ -1,6 +1,6 @@
 # Range Radar
 
-A local, daily S&P 500 screener for repeated moves between horizontal support and resistance. The dashboard ranks qualifying ranges, displays interactive candlesticks and volume, and keeps a personal watchlist in SQLite.
+A local, daily screener for the S&P 500 and the Nifty 500 (NSE, India) that finds repeated moves between horizontal support and resistance. Choose the market with **Market** above the scanner. The dashboard ranks qualifying ranges, displays interactive candlesticks and volume, and keeps a personal watchlist in SQLite.
 
 ## Set up and launch the React dashboard
 

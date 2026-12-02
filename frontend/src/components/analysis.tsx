@@ -8,7 +8,7 @@ import { Empty, Fold, Help, Loading, Notice, SettingsFields, SourceStrip, Status
 import { RangeMarker } from "./scanner"
 import { PriceChart } from "./chart"
 import { TradeSimulator } from "./simulator"
-import { errorMessage, fixed, jsonRequest, money, percent, request, routeTo, volume, type Analysis, type Field, type Layers, type Metrics, type Prices, type Rules } from "@/lib/radar"
+import { currencyOf, errorMessage, fixed, jsonRequest, money, percent, request, routeTo, volume, type Analysis, type Field, type Layers, type Metrics, type Prices, type Rules } from "@/lib/radar"
 
 const cache = new Map<string, Analysis>()
 const layerLabels: Record<keyof Layers, string> = {
@@ -73,9 +73,10 @@ export function StockAnalysis({ symbol, snapshotId, latestSession, setupRules, l
   </Card>
 
   const { row, setup, figure, scanner_metrics: metrics } = analysis
-  const source = latestSession && latestSession > analysis.source.latest_session
+  const source = latestSession && latestSession > (analysis.source.latest_session ?? "")
     ? { ...analysis.source, latest_session: latestSession, freshness: "Stale data" } : analysis.source
   const levels = setup?.levels
+  const currency = currencyOf(row.symbol)
   const simulatorKey = symbol + ":" + analysis.as_of + ":" + (levels ? [levels.entry, levels.target, levels.stop].join(":") : "manual")
   return <Card className={"analysis-panel" + (compact ? " compact-analysis" : "")}>
     <div className="analysis-header">
@@ -91,13 +92,13 @@ export function StockAnalysis({ symbol, snapshotId, latestSession, setupRules, l
     </div>
     {!compact && <SourceStrip source={source} />}
     <div className="analysis-metrics">
-      <div><span>Last close</span><strong>{money(row.close)}</strong></div>
+      <div><span>Last close</span><strong>{money(row.close, currency)}</strong></div>
       <div><span>Range quality <Help topic="glossary/range-quality" /></span><strong>{row.quality ?? "—"}{row.quality !== null && <small> / 100</small>}</strong></div>
       <div><span>Avg. volume <Help topic="glossary/average-daily-volume" /></span><strong>{volume(row.volume)}</strong></div>
     </div>
     {metrics && <div className="analysis-range">
-      <div><span>Support <b>{money(metrics.support.center)}</b></span><RangeMarker value={metrics.position_pct} />
-        <span>Resistance <b>{money(metrics.resistance.center)}</b></span></div>
+      <div><span>Support <b>{money(metrics.support.center, currency)}</b></span><RangeMarker value={metrics.position_pct} />
+        <span>Resistance <b>{money(metrics.resistance.center, currency)}</b></span></div>
       <p className="muted">Width {percent(metrics.width_pct)} · Touches {metrics.support.touches.length} / {metrics.resistance.touches.length} · {metrics.alternations} side changes · {percent(metrics.containment_pct)} contained</p>
     </div>}
     {row.coverage !== "Complete" && <Notice>{row.coverage} data · {row.coverage_detail}{figure && " Only available bars are shown."}</Notice>}
@@ -113,8 +114,8 @@ export function StockAnalysis({ symbol, snapshotId, latestSession, setupRules, l
       </div>
       <PriceChart analysis={analysis} scenario={scenario} trades={layers.trade_levels} dark={dark} />
       {layers.trade_levels && (scenario || levels) && <div className="overlay-legend" aria-label="Hypothetical trade levels">
-        <span>Hypothetical</span><span className="positive">Entry {money((scenario || levels)!.entry)}</span>
-        <span className="target">Target {money((scenario || levels)!.target)}</span><span className="negative">Stop {money((scenario || levels)!.stop)}</span>
+        <span>Hypothetical</span><span className="positive">Entry {money((scenario || levels)!.entry, currency)}</span>
+        <span className="target">Target {money((scenario || levels)!.target, currency)}</span><span className="negative">Stop {money((scenario || levels)!.stop, currency)}</span>
       </div>}
       <Fold title="Chart overlays">
         <div className="layer-controls">
@@ -147,7 +148,7 @@ export function StockAnalysis({ symbol, snapshotId, latestSession, setupRules, l
         }}>{showSimulator ? "Hide simulator" : "Open inline simulator"}</Button>
         {levels && <Button variant="ghost" asChild><a href={routeTo("simulator", symbol, analysis.as_of || "")}>Open simulator page <ArrowUpRight size={14} /></a></Button>}
       </div>
-      {showSimulator && <TradeSimulator key={simulatorKey} initial={levels} onScenario={setScenario} compact />}
+      {showSimulator && <TradeSimulator key={simulatorKey} initial={levels} onScenario={setScenario} currency={currency} compact />}
     </>}
   </Card>
 }
@@ -168,7 +169,9 @@ function QualityBreakdown({ metrics }: { metrics: Metrics }) {
   </div>
 }
 
-export function SimulatorPage({ symbol, asOf, snapshotId, setupRules }: { symbol?: string; asOf?: string; snapshotId?: string; setupRules: Rules }) {
+export function SimulatorPage({ symbol, asOf, snapshotId, setupRules, currency }: {
+  symbol?: string; asOf?: string; snapshotId?: string; setupRules: Rules; currency: string
+}) {
   const [analysis, setAnalysis] = useState<Analysis | null>(null)
   const [error, setError] = useState("")
   useEffect(() => {
@@ -184,6 +187,6 @@ export function SimulatorPage({ symbol, asOf, snapshotId, setupRules }: { symbol
       {symbol && <Button variant="outline" asChild><a href={routeTo("stock", symbol)}>Back to analysis</a></Button>}
     </div>
     {error && <Notice error>{error}</Notice>}
-    {symbol && !analysis && !error ? <Loading label="Loading the setup levels" /> : <TradeSimulator initial={analysis?.setup?.levels} />}
+    {symbol && !analysis && !error ? <Loading label="Loading the setup levels" /> : <TradeSimulator initial={analysis?.setup?.levels} currency={symbol ? currencyOf(symbol) : currency} />}
   </section>
 }

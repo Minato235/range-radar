@@ -6,6 +6,7 @@ import pandas as pd
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
+from currency import price, symbol
 from range_detection import RangeMetrics
 from trade_setups import SetupAnalysis
 
@@ -57,7 +58,7 @@ def price_chart(
             if zone:
                 chart.add_hrect(
                     y0=zone.low, y1=zone.high, line_width=0, fillcolor=shade, layer="below",
-                    name=f"{label} ${zone.low:.2f}–${zone.high:.2f}", showlegend=layers.detailed, row=1, col=1,
+                    name=f"{label} {price(zone.low)}–{price(zone.high)}", showlegend=layers.detailed, row=1, col=1,
                 )
     if analysis:
         _add_structure(chart, analysis, layers)
@@ -72,7 +73,7 @@ def price_chart(
     )
     chart.update_xaxes(rangebreaks=[dict(bounds=["sat", "mon"])], rangeslider_visible=False)
     chart.update_yaxes(side="right", fixedrange=False, gridcolor="#25303e", zeroline=False)
-    chart.update_yaxes(tickprefix="$", row=1, col=1)
+    chart.update_yaxes(tickprefix=symbol(), row=1, col=1)
     chart.update_yaxes(tickformat="~s", rangemode="tozero", title_text="Volume", row=2, col=1)
     if len(dates):
         half_day = pd.Timedelta(hours=12)
@@ -94,7 +95,7 @@ def _add_structure(chart: go.Figure, analysis: SetupAnalysis, layers: ChartLayer
                 mode="markers", name=f"Pivot {side.lower()}",
                 marker=dict(symbol=marker, color=color, size=6, opacity=0.7),
                 customdata=[pivot.confirmed_on.strftime("%Y-%m-%d") for pivot in pivots],
-                hovertemplate=f"Pivot {side.lower()} · %{{y:$.2f}}<br>Confirmed on %{{customdata}}<extra></extra>",
+                hovertemplate=f"Pivot {side.lower()} · {symbol()}%{{y:.2f}}<br>Confirmed on %{{customdata}}<extra></extra>",
             ), row=1, col=1)
         if len(pivots) >= 2 and layers.trendlines:
             first, second = pivots[-2:]
@@ -130,20 +131,20 @@ def _add_trade_levels(
         chart.add_hrect(
             y0=levels.entry_low, y1=levels.entry_high, line_width=0,
             fillcolor="rgba(82,189,138,0.18)", layer="below",
-            name=f"Hyp. entry band ${levels.entry_low:.2f}–${levels.entry_high:.2f}",
+            name=f"Hyp. entry band {price(levels.entry_low)}–{price(levels.entry_high)}",
             showlegend=detailed, row=1, col=1,
         )
     if scenario is None and levels is not None:
         scenario = (levels.entry, levels.target, levels.stop)
     if scenario is not None:
-        for price, label, color in zip(scenario, ("entry", "target", "stop"), (ENTRY_COLOR, TARGET_COLOR, RISK_COLOR)):
+        for level, label, color in zip(scenario, ("entry", "target", "stop"), (ENTRY_COLOR, TARGET_COLOR, RISK_COLOR)):
             chart.add_hline(
-                y=price, line_dash="dash", line_color=color, line_width=1,
-                name=f"Hyp. {label} ${price:.2f}", showlegend=detailed, row=1, col=1,
+                y=level, line_dash="dash", line_color=color, line_width=1,
+                name=f"Hyp. {label} {price(level)}", showlegend=detailed, row=1, col=1,
             )
     boundary = levels.invalidation if levels else analysis.current.invalidation_price if analysis else None
     if boundary is not None:
         chart.add_hline(
             y=boundary, line_dash="dot", line_color=RISK_COLOR, line_width=1,
-            name=f"Close invalidation ${boundary:.2f}", showlegend=detailed, row=1, col=1,
+            name=f"Close invalidation {price(boundary)}", showlegend=detailed, row=1, col=1,
         )

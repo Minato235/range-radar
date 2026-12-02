@@ -3,6 +3,7 @@
 ## December 2 2026
 
 - Made the Market overview counts open the Market Scanner filtered to the matching statuses. Stocks scanned shows all statuses. The selection updates the saved status filter. Scanner rules and thresholds are unchanged.
+- Added an India · Nifty 500 market to the React dashboard. Membership comes from NSE Indices with Yahoo `.NS` symbols. Sessions use the XBOM calendar through December 31, 2026 and the dates of Yahoo's Nifty 50 daily bars after it. Prices are shown in rupees. Each market has its own saved scan, filters and scan job, and the existing US scan is preserved. New default: minimum average volume is 200,000 shares for the Nifty 500. The S&P 500 default remains 2,000,000 shares, and range, setup and simulator formulas are unchanged. Streamlit and the historical research remain US-only. Tests: `tests/test_india_market.py` and the Nifty 500 browser test. See [Data and cache](methodology.md#data-and-cache).
 - Added summary cards, sortable tables with signed-value colors and a sticky header, and optional bar charts to the saved research reports in the Backtesting journal. The saved reports and their figures are unchanged.
 - Moved the comments out of the research reproduction commands so each block can be pasted into zsh. See [Research dashboard](research.md#research-dashboard).
 

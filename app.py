@@ -10,7 +10,7 @@ import streamlit as st
 from knowledge_base import Document, load_documents
 from knowledge_ui import caption_with_help, info, quality_breakdown, render_learn, status_legend
 from market_data import (
-    DATA_PROVIDER, BarHistory, Member, cached_history, completed_sessions, latest_cached_download,
+    DATA_PROVIDER, BarHistory, Member, cached_history, completed_sessions, latest_cached_download, market_for,
     open_store, read_watchlist, set_watched,
 )
 from range_detection import RangeMetrics, RangeRules
@@ -299,7 +299,8 @@ def main() -> None:
         symbol = st.selectbox("Saved symbols", list(watched))
         current_rules = scan[2] if scan else RangeRules()
         with closing(open_store()) as db:
-            history = cached_history(db, symbol, completed_sessions(current_rules.lookback))
+            # The watchlist is shared with the web dashboard, so Indian stocks use the NSE trading days here too.
+            history = cached_history(db, symbol, completed_sessions(current_rules.lookback, market=market_for(symbol)))
         render_data_source(documents, latest_session, [history])
         render_detail(evaluate(watched[symbol], history, current_rules), watched, documents, current_rules)
         return

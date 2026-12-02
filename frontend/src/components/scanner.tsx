@@ -7,7 +7,7 @@ import { Progress } from "./ui/progress"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "./ui/sheet"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./ui/table"
 import { DocsContext, Empty, Fold, Help, Notice, SettingsFields, StatusBadge } from "./shared"
-import { downloaded, fixed, money, percent, routeTo, STATUSES, volume, type Field, type Job, type Row, type Rules, type Snapshot, type Status } from "@/lib/radar"
+import { currencyOf, downloaded, fixed, money, percent, routeTo, STATUSES, volume, type Field, type Job, type Row, type Rules, type Snapshot, type Status } from "@/lib/radar"
 
 export function ScanAction({ onClick, busy }: { onClick: () => void; busy: boolean }) {
   return <Button type="button" onClick={onClick} disabled={busy}><ScanLine size={16} />{busy ? "Scanning…" : "Scan market"}</Button>
@@ -210,13 +210,13 @@ export function Watchlist({ members, rows, onWatch, pending }: {
       const row = bySymbol.get(member.symbol)
       return <TableRow key={member.symbol}><TableCell>
         <a className="watchlist-symbol" href={routeTo("stock", member.symbol)}><b>{member.symbol}</b> <span>{member.name}</span><ArrowRight size={14} /></a>
-      </TableCell><TableCell>{row ? <StatusBadge status={row.status} /> : "—"}</TableCell><TableCell>{money(row?.close ?? null)}</TableCell><TableCell>{fixed(row?.quality ?? null, 0)}</TableCell><TableCell>
+      </TableCell><TableCell>{row ? <StatusBadge status={row.status} /> : "—"}</TableCell><TableCell>{money(row?.close ?? null, currencyOf(member.symbol))}</TableCell><TableCell>{fixed(row?.quality ?? null, 0)}</TableCell><TableCell>
         <Button variant="ghost" size="sm" disabled={pending === member.symbol} onClick={() => onWatch(member.symbol, false)} aria-label={"Remove " + member.symbol + " from watchlist"}><Star size={16} className="saved-star" /></Button>
       </TableCell></TableRow>
     })}</TableBody></Table></Card> : <Empty title="Your watchlist is empty"><a className="text-link" href={routeTo("scanner")}>Browse the market scanner</a> to save a stock.</Empty>}
   </section>
 }
 
-export function SnapshotLabel({ snapshot }: { snapshot: Snapshot }) {
-  return <span className="snapshot-label">Last successful scan <b>{downloaded(snapshot.finished_at)}</b> <span>·</span> Session <b>{snapshot.session}</b></span>
+export function SnapshotLabel({ snapshot, timeZone }: { snapshot: Snapshot; timeZone?: string }) {
+  return <span className="snapshot-label">Last successful scan <b>{downloaded(snapshot.finished_at, timeZone)}</b> <span>·</span> Session <b>{snapshot.session}</b></span>
 }

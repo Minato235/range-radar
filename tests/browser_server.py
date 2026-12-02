@@ -15,7 +15,7 @@ import api
 import market_data
 from range_detection import RangeRules
 from scan_service import run_market_scan
-from test_frontend_api import seed_cached_universe
+from test_frontend_api import seed_cached_universe, seed_india_universe
 from test_research_dashboard import seed_research_bundle
 
 
@@ -40,5 +40,6 @@ if __name__ == "__main__":
             patch("api.run_market_scan", delayed_scan),
         ):
             seed_cached_universe(store)
+            seed_india_universe(store)
             run_market_scan(RangeRules(), False)
             uvicorn.run(api.create_app(research_path=research), host="127.0.0.1", port=8015)

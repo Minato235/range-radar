@@ -43,8 +43,8 @@ export function StatusBadge({ status }: { status: Status }) {
 export function SourceStrip({ source }: { source: Source }) {
   return <div className="source-strip" aria-label="Market data source">
     <span className="source-provider"><span className="live-dot" />{source.provider}</span>
-    <span>Latest session <b>{source.latest_session}</b></span>
-    <span>Last download <b>{downloaded(source.downloaded_at)}</b></span>
+    <span>Latest session <b>{source.latest_session ?? "—"}</b></span>
+    <span>Last download <b>{downloaded(source.downloaded_at, source.timezone)}</b></span>
     <span>{source.source}</span>
     <span className={source.freshness === "Current" ? "positive" : "conditional"}>{source.freshness}</span>
     <Help topic="glossary/data-source" />
