@@ -107,7 +107,12 @@ button:focus-visible, a:focus-visible, select:focus-visible, summary:focus-visib
 
 .overview-stats { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:13px; }
 .overview-stat { padding:20px 24px; min-height:124px; justify-content:space-between; }
-.overview-stat p { color:var(--secondary-text); }
+.overview-stat-link { display:block; color:inherit; text-decoration:none; border-radius:16px; }
+.overview-stat-link .overview-stat { height:100%; transition:background-color .15s; }
+.overview-stat-link:hover .overview-stat { background:var(--surface-hover); }
+.overview-stat p { display:flex; align-items:center; justify-content:space-between; gap:8px; color:var(--secondary-text); }
+.overview-stat p svg { color:var(--quiet); }
+.overview-stat-link:hover .overview-stat p svg { color:var(--foreground); }
 .overview-stat strong { font-size:clamp(30px, 5vw, 44px); line-height:1.06; letter-spacing:-.05em; font-weight:650; }
 .overview-stat-1 strong { color:var(--positive); }
 .overview-stat-2 strong { color:var(--conditional); }

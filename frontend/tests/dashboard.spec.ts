@@ -133,3 +133,31 @@ test("navigation, contextual docs, and theme controls work", async ({ page }) =>
   await page.getByRole("link", { name: "Backtesting", exact: true }).click()
   await expect(page.getByRole("heading", { name: "Research overview" })).toBeVisible()
 })
+
+test("overview counts open the scanner filtered to matching statuses", async ({ page }) => {
+  const cards: [string, string[]][] = [
+    ["Stocks scanned", ["Watch", "Wait", "Reject"]],
+    ["Watch", ["Watch"]],
+    ["Wait", ["Wait"]],
+    ["Reject", ["Reject"]],
+  ]
+  for (const [label, checked] of cards) {
+    await page.goto("/#/overview")
+    const card = page.getByRole("link", { name: new RegExp(`^${label}: \\d+ stocks\\. Open in Market Scanner$`) })
+    const count = (await card.getAttribute("aria-label"))!.match(/: (\d+) stocks/)![1]
+    await card.click()
+    await expect(page).toHaveURL(/#\/scanner$/)
+    for (const status of ["Watch", "Wait", "Reject"]) {
+      const box = page.getByRole("checkbox", { name: status, exact: true })
+      if (checked.includes(status)) await expect(box).toBeChecked()
+      else await expect(box).not.toBeChecked()
+    }
+    await expect(page.locator(".screener-card .count")).toHaveText(count)
+  }
+  await page.goto("/#/overview")
+  await page.getByRole("link", { name: /^Watch: \d+ stocks/ }).focus()
+  await page.keyboard.press("Enter")
+  await expect(page).toHaveURL(/#\/scanner$/)
+  await expect(page.getByRole("checkbox", { name: "Watch", exact: true })).toBeChecked()
+  await expect(page.getByRole("checkbox", { name: "Wait", exact: true })).not.toBeChecked()
+})

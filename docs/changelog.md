@@ -1,5 +1,9 @@
 # Changelog
 
+## December 2 2026
+
+- Made the Market overview counts open the Market Scanner filtered to the matching statuses. Stocks scanned shows all statuses. The selection updates the saved status filter. Scanner rules and thresholds are unchanged.
+
 ## November 29 2026
 
 - Replaced the React Backtesting placeholder with a read-only historical research dashboard. Added strategy and configuration comparisons, trade search, all 20 diagnostic charts, sensitivity and coverage views, and a research journal with verification records. The local publication command indexes approved artifacts. See [Research dashboard](research.md#research-dashboard).

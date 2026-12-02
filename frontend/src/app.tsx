@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { NumberTicker } from "@/components/ui/number-ticker"
 import { TooltipProvider } from "@/components/ui/tooltip"
-import { errorMessage, jsonRequest, request, routeTo, usePreference, useRoute, type Bootstrap, type Docs, type Job, type Layers, type Member, type Rules, type Snapshot, type Source, type Status, type Theme } from "@/lib/radar"
+import { errorMessage, jsonRequest, request, routeTo, STATUSES, usePreference, useRoute, type Bootstrap, type Docs, type Job, type Layers, type Member, type Rules, type Snapshot, type Source, type Status, type Theme } from "@/lib/radar"
 
 const Learn = lazy(() => import("@/components/learn"))
 const ResearchDashboard = lazy(() => import("@/components/research-dashboard"))
@@ -198,7 +198,7 @@ export function App() {
               <SourceStrip source={data.source} />
               {job && <ScanProgress job={job} />}
               {snapshot?.note && <Notice>{snapshot.note}</Notice>}
-              {page === "overview" && <Overview snapshot={snapshot} />}
+              {page === "overview" && <Overview snapshot={snapshot} onStatuses={setStatuses} />}
               {page === "scanner" && (snapshot ? <>
                 <div className="snapshot-meta"><SnapshotLabel snapshot={snapshot} /><Help topic="glossary/scan-summary" /></div>
                 <SplitWorkspace split={split} onSplit={setSplit} left={<ScannerTable snapshot={snapshot}
@@ -229,7 +229,9 @@ export function App() {
   </DocsContext.Provider>
 }
 
-function Overview({ snapshot }: { snapshot: Snapshot | null }) {
+const overviewFilters: Status[][] = [[...STATUSES], ["Watch"], ["Wait"], ["Reject"]]
+
+function Overview({ snapshot, onStatuses }: { snapshot: Snapshot | null; onStatuses: (value: Status[]) => void }) {
   const values = [snapshot?.rows.length ?? 0, snapshot?.counts.Watch ?? 0, snapshot?.counts.Wait ?? 0, snapshot?.counts.Reject ?? 0]
   const previous = useRef(values)
   const starts = useRef(values)
@@ -243,10 +245,13 @@ function Overview({ snapshot }: { snapshot: Snapshot | null }) {
   return <section className="overview">
     {snapshot ? <>
       <div className="snapshot-meta"><SnapshotLabel snapshot={snapshot} /><Help topic="glossary/scan-summary" /></div>
-      <div className="overview-stats">{labels.map((label, index) => <Card key={label} className={"overview-stat overview-stat-" + index}>
-        <p>{label}</p>
-        <strong aria-label={String(values[index])}><NumberTicker key={snapshot.id} value={values[index]} startValue={starts.current[index]} aria-hidden="true" /></strong>
-      </Card>)}</div>
+      <div className="overview-stats">{labels.map((label, index) => <a key={label} className="overview-stat-link" href={routeTo("scanner")}
+        onClick={() => onStatuses(overviewFilters[index])} aria-label={`${label}: ${values[index]} stocks. Open in Market Scanner`}>
+        <Card className={"overview-stat overview-stat-" + index}>
+          <p>{label}<ArrowRight size={15} aria-hidden="true" /></p>
+          <strong aria-hidden="true"><NumberTicker key={snapshot.id} value={values[index]} startValue={starts.current[index]} aria-hidden="true" /></strong>
+        </Card>
+      </a>)}</div>
       <div className="overview-links">
         <a href={routeTo("scanner")}><CircleGauge size={19} /><span><b>Ranked screener</b><small>Review stocks from the last completed scan</small></span><ArrowRight size={16} /></a>
         <a href={routeTo("stock", snapshot.rows.find(row => row.status !== "Reject")?.symbol || snapshot.rows[0]?.symbol || "")}>
