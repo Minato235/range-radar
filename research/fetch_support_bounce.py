@@ -15,13 +15,17 @@ END = "2021-01-01"
 CACHE = Path(__file__).resolve().parent / ".cache" / "yahoo_support_bounce_2016_2020"
 
 
-def capture(symbol, directory, start=START, end=END, *, vendor_symbol=None):
-    expected = xcals.get_calendar("XNYS").sessions_in_range(start, date.fromisoformat(end) - timedelta(days=1))
+def capture(symbol, directory, start=START, end=END, *, vendor_symbol=None, calendar="XNYS", currency="USD", drop_unscheduled=False):
+    """Save one tape. With drop_unscheduled, dates outside the calendar (such as NSE Muhurat evening sessions) are recorded and removed."""
+    expected = xcals.get_calendar(calendar).sessions_in_range(start, date.fromisoformat(end) - timedelta(days=1))
     ticker = yf.Ticker(vendor_symbol or symbol)
     bars = ticker.history(start=start, end=end, interval="1d", actions=True, auto_adjust=False, repair=False, keepna=True, timeout=20)
     if bars.empty:
         raise RuntimeError(f"No bars returned for {symbol}.")
     bars.index = bars.index.tz_localize(None).normalize()
+    unscheduled = bars.index.difference(expected)
+    if drop_unscheduled and bars.index.is_unique:
+        bars = bars.loc[~bars.index.isin(unscheduled)]
     if not bars.index.is_unique or not bars.index.is_monotonic_increasing or len(bars.index.difference(expected)):
         raise ValueError(f"{symbol}: unexpected Yahoo session labels.")
     prices = bars[["Open", "High", "Low", "Close"]]
@@ -54,8 +58,10 @@ def capture(symbol, directory, start=START, end=END, *, vendor_symbol=None):
         "invalid_sessions": [str(value.date()) for value in bars.index[~valid]],
         "actions": sorted(actions, key=lambda action: (action["session"], action["type"])),
     }
-    if entry["currency"] != "USD":
-        raise ValueError(f"{symbol}: expected USD history.")
+    if drop_unscheduled:
+        entry["unscheduled_sessions_removed"] = [str(value.date()) for value in unscheduled]
+    if entry["currency"] != currency:
+        raise ValueError(f"{symbol}: expected {currency} history.")
     return entry
 
 

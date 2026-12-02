@@ -22,7 +22,10 @@ REPORTS = {
     "3.3D.1": ("Reversal confirmation and range characteristics", "support-reversal-report.md", "phase-3-3d-1-support-and-resistance-research"),
     "3.4A": ("Expanded support-bounce universe", "expanded-support-report.md", "phase-3-4a-expanded-support-bounce"),
     "3.4A.1": ("Support and resistance diagnosis", "support-diagnosis/support-diagnosis.md", "phase-3-4a-1-support-range-diagnosis"),
+    "3.5A": ("India support bounce", "india-support-report.md", "phase-3-5a-india-support-bounce"),
 }
+# Phase 3.5A ledgers and their cost scenarios. The benchmark ETF is reported separately and never indexed as a trade.
+INDIA_LEDGERS = (("india-support-ledger.json", "baseline"), ("india-support-fees-ledger.json", "india_fees"))
 EARLIER_MILESTONES = (
     {"id": "3.1", "title": "Fixed-horizon research protocol", "section": "fixed-horizon-backtesting-protocol"},
     {"id": "3.2A", "title": "Opening-only execution foundation", "document": "methodology", "section": "historical-execution-foundation"},
@@ -89,7 +92,9 @@ def configurations(root):
                     if row["cohort"] == "original" and row["scenario"] in HIGHER_COSTS)
     expanded = [normalized(row, study="expanded", strategy="support_bounce", execution=row["execution"], cost=row["scenario"])
                 for row in records(root / "expanded-support-configurations.csv")]
-    return original + expanded
+    india = [normalized(row, study="india", strategy="support_bounce", execution="opening", cost=row["scenario"])
+             for row in records(root / "india-support-configurations.csv")]
+    return original + expanded + india
 
 
 def distinct_rows(root, db, results):
@@ -221,6 +226,19 @@ def ledger_records(root):
                     row = {**run["reversal"], "holding_cap": run["holding_cap"]} if strategy == "reversal" else run
                     yield from orders("original", symbol, strategy, formation, row, "opening", scenario, {}, anchors)
         del ledger
+    for file, cost in INDIA_LEDGERS:
+        ledger = local_json(root / file)
+        if not ledger:
+            continue
+        for equity in ledger["symbols"]:
+            symbol = equity["symbol"]
+            if symbol == ledger.get("benchmark"):
+                continue
+            # Like the expanded study, only eligible signals and their execution decisions are indexed.
+            for item in equity["comparisons"]:
+                for run in item["runs"]:
+                    yield from orders("india", symbol, "support_bounce", item["formation_lookback"], run, "opening", cost, {}, {})
+        del ledger
     limit = local_json(root / "limit-order-ledger.json")
     if limit:
         for equity in limit["symbols"]:
@@ -264,7 +282,8 @@ def import_samples(root, db):
 
 
 def import_tapes(db, cache):
-    for study, folder in (("original", "yahoo_support_bounce_2016_2020"), ("expanded", "yahoo_expanded_support_2016_2020")):
+    for study, folder in (("original", "yahoo_support_bounce_2016_2020"), ("expanded", "yahoo_expanded_support_2016_2020"),
+                          ("india", "yahoo_india_support_2016_2020")):
         manifest = cache / folder / "manifest.json"
         data = local_json(manifest)
         if data and (data["start"], data["end"]) != ("2016-01-01", "2020-12-31"):

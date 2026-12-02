@@ -59,6 +59,15 @@ Run the 100-stock study and diagnosis:
 PYTHONPATH=. .venv/bin/python -B research/diagnose_support.py --ledger artifacts/expanded-support-ledger.json --manifest research/.cache/yahoo_expanded_support_2016_2020/manifest.json --output artifacts/support-diagnosis
 ```
 
+Run the India study. The fetch is needed only if its tapes are missing:
+
+```sh
+.venv/bin/python -B -m research.fetch_india_support
+.venv/bin/python -B -m support_bounce --manifest research/.cache/yahoo_india_support_2016_2020/manifest.json --output artifacts/india-support-ledger.json
+.venv/bin/python -B -m support_bounce --manifest research/.cache/yahoo_india_support_2016_2020/manifest.json --output artifacts/india-support-fees-ledger.json --commission-bps 11
+.venv/bin/python -B research/report_india_support.py artifacts/india-support-ledger.json artifacts/india-support-fees-ledger.json --us artifacts/support-bounce-real-ledger.json
+```
+
 Publish the existing reports and ledgers without replaying any study:
 
 ```sh
@@ -267,6 +276,16 @@ Generate the diagnosis and 20-chart offline review from the project root.
 ```sh
 PYTHONPATH=. .venv/bin/python -B research/diagnose_support.py --ledger artifacts/expanded-support-ledger.json --manifest research/.cache/yahoo_expanded_support_2016_2020/manifest.json --output artifacts/support-diagnosis
 ```
+
+## Phase 3.5A India support bounce
+
+This study repeats the support-bounce rules on Indian stocks as an independent training check. It leaves the US validation and test periods untouched. The 40- and 60-session formations, six holding caps, next-open entry, 30-session partition reserve and reward-to-risk gate are unchanged. Two market settings differ. Sessions follow the XBOM (NSE/BSE) calendar with its 15:30 IST close. The share-volume gate is 200,000 shares, the India scanner default, because the original 2,000,000-share gate would exclude most NSE stocks. The manifest records both settings. Without them, a manifest uses the original NYSE settings, and the US ledger reproduces byte for byte.
+
+The universe is frozen before any price request. It is the 50-member Nifty 50 from NSE's constituent file archived on March 10, 2016. Nifty 50 rebalances take effect at the end of March and September, so that file reflects the end-2015 membership. The fetch script checks the file against its recorded digest. Yahoo serves 47 members under their 2015 tickers. Cairn India (merged into Vedanta in 2017), HDFC Ltd (merged into HDFC Bank in 2023) and Tata Motors (renamed after its 2025 demerger) are unavailable and have no replacement. Nippon India ETF Nifty 50 BeES (NIFTYBEES) is a separate stream, as SPY is in the US study. Yahoo's four Diwali Muhurat evening bars fall outside XBOM and are removed and recorded. Every tape lacks the XBOM sessions of February 13 and March 29, 2019, which count as unavailable. [Archived NSE constituent file](https://web.archive.org/web/20160310050302/https://www.nseindia.com/content/indices/ind_nifty50list.csv)
+
+The baseline uses 5 bps slippage and no fees, matching the US baseline. A second run adds 11 bps per fill for Indian delivery charges: securities transaction tax of 0.1% on each side, stamp duty of 0.015% on purchases and exchange charges, averaged across both fills. Intervals use the 42-session date-block method of Phase 3.4A on the XBOM date grid. Profit is one split-normalized share in rupees, and realized R compares across markets.
+
+Mean realized R was negative in all 24 cells. At baseline, the 40-session formation ranged from −0.35R to −0.26R, with most intervals below zero. The 60-session formation ranged from −0.18R to −0.11R, with intervals that include zero. The same 60-session cells were +0.20R to +0.52R in the US ten-stock study. Rupee expectancy was positive in some 60-session cells because high-priced shares such as Bajaj Auto and Maruti Suzuki dominate one-share rupee totals. With Indian fees, R fell to between −0.52R and −0.26R. The rules did not transfer to this sample. These remain exploratory training results.
 
 ## Trading education and papers
 

@@ -22,6 +22,8 @@ htmlcov/
 artifacts/
 # Reconstructed locally from historical third-party holdings (contains weights and CUSIPs).
 /research/expanded_universe.json
+# Archived NSE Nifty 50 constituent file, downloaded and digest-checked by research/fetch_india_support.py.
+/research/india_nifty50_2015.csv
 /work/
 *.tsbuildinfo
 *.db

@@ -1,13 +1,15 @@
 import type { Figure } from "@/lib/radar"
 
-export const studies = { original: "Original ten stocks", expanded: "Expanded universe" }
+export const studies = { original: "Original ten stocks", expanded: "Expanded universe", india: "India · Nifty 50 (2015)" }
+// The India study reports one-share results in rupees. The US studies use dollars.
+export const studyCurrency = (study?: string | null) => study === "india" ? "INR" : "USD"
 export const strategies = {
   support_bounce: "Support bounce", direct_breakout: "Direct breakout", breakout_retest: "Breakout retest", reversal: "Reversal confirmation",
 }
 export const executionPolicies = {
   opening: "Opening-only", limit: "Resting limit", exclude_intraday: "Limit · exclude intraday", adverse_stop_price: "Limit · adverse stop",
 }
-export const costs = { baseline: "5 bps slippage", higher: "10 bps slippage", high: "20 bps + 5 bps commission", exclude_intraday: "5 bps · exclude intraday" }
+export const costs = { baseline: "5 bps slippage", higher: "10 bps slippage", high: "20 bps + 5 bps commission", exclude_intraday: "5 bps · exclude intraday", india_fees: "5 bps + 11 bps Indian fees" }
 export const outcomes = { win: "Win", loss: "Loss", flat: "Breakeven", skipped: "Skipped", rejected: "Rejected", open: "Open", unresolved: "Unresolved" }
 export const formations = [40, 60]
 export const caps = [3, 5, 7, 10, 15, 21]

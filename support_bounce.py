@@ -51,10 +51,13 @@ class RangeObservation:
     level: float
 
 
-def _training_sessions(start: date, end: date) -> pd.DatetimeIndex:
+DEFAULT_CALENDAR = "XNYS"
+
+
+def _training_sessions(start: date, end: date, calendar_name: str = DEFAULT_CALENDAR) -> pd.DatetimeIndex:
     if not TRAINING_START <= start <= end <= TRAINING_END:
         raise ValueError("Phase 3.3A accepts only the 2016–2020 training partition.")
-    return xcals.get_calendar("XNYS").sessions_in_range(start, end)
+    return xcals.get_calendar(calendar_name).sessions_in_range(start, end)
 
 
 def _levels(levels: TradeLevels) -> Levels:
@@ -66,12 +69,15 @@ def _levels(levels: TradeLevels) -> Levels:
 def _formation_ledger(
     symbol: str, tape: list[DailyBar], sessions: pd.DatetimeIndex, lookback: int, start: date,
     *, signal_metrics: dict[date, RangeMetrics] | None = None,
+    calendar_name: str = DEFAULT_CALENDAR, min_average_volume: int | None = None,
 ) -> tuple[list[Candidate], list[RangeObservation]]:
     if not tape:
         return [], []
-    calendar = xcals.get_calendar("XNYS")
+    calendar = xcals.get_calendar(calendar_name)
     cutoff = calendar.sessions_in_range("2020-11-01", TRAINING_END)[-30]
     scan_rules = replace(RangeRules(), lookback=lookback)
+    if min_average_volume is not None:
+        scan_rules = replace(scan_rules, min_average_volume=min_average_volume)
     setup_rules = SetupRules()
     frame = pd.DataFrame(
         [[float(getattr(bar, column.lower())) for column in PRICE_COLUMNS] for bar in tape],
@@ -201,10 +207,10 @@ def _summarize(report: ExecutionReport | None, trades: list[dict], signals: int,
     }
 
 
-def _trade_rows(report: ExecutionReport | None, available: set[date]) -> list[dict]:
+def _trade_rows(report: ExecutionReport | None, available: set[date], calendar_name: str = DEFAULT_CALENDAR) -> list[dict]:
     if report is None:
         return []
-    calendar = xcals.get_calendar("XNYS")
+    calendar = xcals.get_calendar(calendar_name)
     rows = []
     for trade in report.trades:
         position, closing = trade.position, trade.exit
@@ -226,36 +232,47 @@ def _trade_rows(report: ExecutionReport | None, available: set[date]) -> list[di
 def run_support_bounce(
     symbol: str, bars: Iterable[DailyBar], *, start: date, end: date,
     policy: ExecutionPolicy = ExecutionPolicy(), warmup_start: date | None = None,
+    calendar_name: str = DEFAULT_CALENDAR, min_average_volume: int | None = None,
 ) -> dict:
-    """Compare one symbol using only supplied training dates and fixed legacy thresholds."""
-    sessions = _training_sessions(start, end)
+    """Compare one symbol using only supplied training dates and fixed legacy thresholds.
+
+    The calendar and the share-volume gate are market settings recorded in the manifest.
+    The defaults are the original XNYS calendar and the RangeRules volume threshold.
+    """
+    sessions = _training_sessions(start, end, calendar_name)
     tape_start = warmup_start or start
     if tape_start > start:
         raise ValueError("Warm-up must start on or before the study start.")
-    formation_sessions = xcals.get_calendar("XNYS").sessions_in_range(tape_start, end)
+    formation_sessions = xcals.get_calendar(calendar_name).sessions_in_range(tape_start, end)
     expected_input = {label.date() for label in formation_sessions}
     expected = {label.date() for label in sessions}
     selected = [bar for bar in bars if tape_start <= bar.session <= end]
     dates = [bar.session for bar in selected]
     if dates != sorted(set(dates)) or any(session not in expected_input for session in dates):
-        raise ValueError(f"{symbol}: bars must have unique, ascending XNYS session dates.")
+        raise ValueError(f"{symbol}: bars must have unique, ascending {calendar_name} session dates.")
     # A zero-volume placeholder does not establish that an opening print exists.
     tape = [bar for bar in selected if bar.volume > 0]
     available = {bar.session for bar in tape}
     training_bars = len(available & expected)
     absent = sorted(expected - available)
+    # The execution policy cannot loosen the gate. Only the market setting changes it.
+    volume_gate = RangeRules().min_average_volume if min_average_volume is None else min_average_volume
     policy = replace(
-        policy, min_average_volume=Decimal(RangeRules().min_average_volume),
+        policy, min_average_volume=Decimal(volume_gate),
         min_reward_to_risk=Decimal(str(SetupRules().min_reward_to_risk)), strict_time_cap=True,
     )
     comparisons = []
     for lookback in FORMATION_LOOKBACKS:
-        candidates, observations = _formation_ledger(symbol, tape, formation_sessions, lookback, start) if training_bars else ([], [])
+        candidates, observations = _formation_ledger(
+            symbol, tape, formation_sessions, lookback, start, calendar_name=calendar_name, min_average_volume=volume_gate,
+        ) if training_bars else ([], [])
         plans = [candidate.plan for candidate in candidates if candidate.plan is not None]
         runs = []
         for cap in HOLDING_CAPS:
-            run = run_execution(tape, plans, policy=replace(policy, holding_sessions=cap), through=end) if plans else None
-            trades = _trade_rows(run, available)
+            run = run_execution(
+                tape, plans, policy=replace(policy, holding_sessions=cap), through=end, calendar_name=calendar_name,
+            ) if plans else None
+            trades = _trade_rows(run, available, calendar_name)
             runs.append({
                 "holding_cap": cap, "metrics": _summarize(run, trades, len(plans), policy), "trades": trades,
                 "entry_decisions": run.decisions if run else (),
@@ -309,7 +326,10 @@ def _read_csv(path: Path, start: date, end: date) -> tuple[list[DailyBar], list[
 def build_study(manifest: Path, policy: ExecutionPolicy = ExecutionPolicy()) -> dict:
     spec = json.loads(manifest.read_text(encoding="utf-8"))
     start, end = date.fromisoformat(spec["start"]), date.fromisoformat(spec["end"])
-    _training_sessions(start, end)
+    # Older manifests predate these fields and use the original NYSE settings.
+    calendar_name = spec.get("calendar", DEFAULT_CALENDAR)
+    min_average_volume = spec.get("min_average_volume")
+    _training_sessions(start, end, calendar_name)
     warmup_start = date.fromisoformat(spec.get("warmup_start", spec["start"]))
     if warmup_start > start:
         raise ValueError("Warm-up must start on or before the study start.")
@@ -331,11 +351,19 @@ def build_study(manifest: Path, policy: ExecutionPolicy = ExecutionPolicy()) -> 
                 bars, issues = _read_csv(csv_path, warmup_start, end)
             except OSError as error:
                 issues = [{"reason": error.strerror or str(error)}]
-        result = run_support_bounce(symbol, bars, start=start, end=end, policy=policy, warmup_start=warmup_start)
+        result = run_support_bounce(
+            symbol, bars, start=start, end=end, policy=policy, warmup_start=warmup_start,
+            calendar_name=calendar_name, min_average_volume=min_average_volume,
+        )
         result["source"] = security
         result["coverage"]["input_issues"] = issues
         symbols.append(result)
+    market = {}
+    if "calendar" in spec or min_average_volume is not None:
+        market = {"calendar": calendar_name, "min_average_volume": min_average_volume,
+                  "currency": spec.get("currency"), "benchmark": spec.get("benchmark")}
     return {
+        **market,
         "status": "exploratory", "dataset": spec["dataset"], "legacy_baseline": BASELINE,
         "training_start": start, "training_end": end, "warmup_start": warmup_start, "vendor": spec.get("vendor"),
         "formation_rules": asdict(RangeRules()), "range_plan_rules": asdict(SetupRules()),

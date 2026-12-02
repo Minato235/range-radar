@@ -12,7 +12,7 @@ import { Input } from "./ui/input"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./ui/table"
 import { errorMessage, fixed, int, money, request, routeTo } from "@/lib/radar"
 import {
-  caps, costs, executionPolicies, formations, label, outcomes, strategies, studies,
+  caps, costs, executionPolicies, formations, label, outcomes, strategies, studies, studyCurrency,
   type Concentration, type Configuration, type Coverage, type Distinct, type FigureResult,
   type Paired, type Sample, type StudyTrade, type Summary, type TradePage, type Verification,
 } from "@/lib/research"
@@ -27,7 +27,7 @@ const count = (value: number | null | undefined) => value == null ? "—" : int.
 const pct = (value: number | null | undefined) => value == null ? "—" : fixed(value * 100, 1) + "%"
 const ratio = (value: number | null | undefined) => value == null ? "—" : fixed(value, 2)
 const realized = (value: number | null | undefined) => value == null ? "—" : ratio(value) + "R"
-const usd = (value: number | null | undefined) => money(value ?? null)
+const usd = (value: number | null | undefined, study?: string) => money(value ?? null, studyCurrency(study))
 const sign = (value: number | null | undefined) => value == null || value === 0 ? "" : value > 0 ? "positive" : "negative"
 const reasonLabel = (value: string | null) => label({}, value)
 const researchTo = (id: string, ...args: string[]) => routeTo("backtesting", id, ...args)
@@ -93,11 +93,11 @@ function NumberSelect({ title, values, value, change, all }: {
 function Modeled({ row }: { row: Configuration }) {
   return <>
     <Item>{count(row.signals)}</Item><Item>{count(row.fills)}</Item><Item>{count(row.skips)}</Item>
-    <Item>{pct(row.win_rate)}</Item><Item className={sign(row.net_expectancy)}>{usd(row.net_expectancy)}</Item>
+    <Item>{pct(row.win_rate)}</Item><Item className={sign(row.net_expectancy)}>{usd(row.net_expectancy, row.study)}</Item>
     <Item>{realized(row.average_realized_r)}</Item><Item>{ratio(row.profit_factor)}</Item>
   </>
 }
-const metrics = ["Signals", "Fills", "Skips", "Win rate", "Net $/trade", "Mean R", "Profit factor"]
+const metrics = ["Signals", "Fills", "Skips", "Win rate", "Net per trade", "Mean R", "Profit factor"]
 
 export default function ResearchDashboard({ section, focus, dark }: { section?: string; focus?: string; dark: boolean }) {
   const status = useResearch<Summary>("")
@@ -178,7 +178,7 @@ function Comparison({ summary }: { summary: Summary }) {
           <Item>{count(entry?.distinct)}</Item><Item>{count(entry?.repeated)}</Item><Modeled row={row} /></TableRow>
       })}
     </Grid> : !pending && <Empty title="No reference results">Publish the relevant saved study outputs.</Empty>}
-    {study === "expanded" && <p className="research-note">The expanded study evaluated support bounce.</p>}
+    {study !== "original" && <p className="research-note">The {study === "india" ? "India" : "expanded"} study evaluated support bounce.</p>}
   </>
 }
 
@@ -195,8 +195,8 @@ function Explorer({ summary }: { summary: Summary }) {
   return <>
     <Heading subtitle="Metrics come from local study outputs. An em dash indicates a metric the saved study could not define.">Configuration explorer</Heading>
     <div className="research-filters">
-      <Select title="Study universe" options={studies} value={study} change={value => {setStudy(value); setStrategy(value === "expanded" ? "support_bounce" : "")}} />
-      <Select title="Strategy" options={study === "expanded" ? { support_bounce: strategies.support_bounce } : strategies} value={strategy} change={setStrategy} all="All strategies" />
+      <Select title="Study universe" options={studies} value={study} change={value => {setStudy(value); setStrategy(value === "original" ? "" : "support_bounce")}} />
+      <Select title="Strategy" options={study !== "original" ? { support_bounce: strategies.support_bounce } : strategies} value={strategy} change={setStrategy} all="All strategies" />
       <NumberSelect title="Formation" values={formations} value={lookback} change={setLookback} all="All formations" />
       <NumberSelect title="Holding cap" values={caps} value={cap} change={setCap} all="All caps" />
       <Select title="Execution policy" options={executionPolicies} value={execution} change={setExecution} all="All execution policies" />
@@ -206,12 +206,12 @@ function Explorer({ summary }: { summary: Summary }) {
     {pending && <Loading label="Loading saved configurations" />}
     {results.length ? <>
       <p className="research-note" role="status">{count(results.length)} saved configurations <Help topic="methodology/research-dashboard-metrics" /></p>
-      <Grid name="Saved configurations" headers={["Strategy", "Formation / cap", "Execution", "Costs", ...metrics, "Scored", "Unresolved", "Avg. win", "Avg. loss", "Avg. sessions", "Modeled costs", "95% $ interval"]}>
+      <Grid name="Saved configurations" headers={["Strategy", "Formation / cap", "Execution", "Costs", ...metrics, "Scored", "Unresolved", "Avg. win", "Avg. loss", "Avg. sessions", "Modeled costs", "95% net interval"]}>
         {results.map(row => <TableRow key={configKey(row)}><Item>{label(strategies, row.strategy)}</Item><Item>{row.formation} / {row.cap}</Item>
           <Item>{label(executionPolicies, row.execution)}</Item><Item>{label(costs, row.cost)}</Item><Modeled row={row} />
-          <Item>{count(row.scored_trades)}</Item><Item>{count(row.unresolved_trades)}</Item><Item>{usd(row.average_winner)}</Item>
-          <Item>{usd(row.average_loser)}</Item><Item>{ratio(row.average_holding_sessions)}</Item><Item>{usd(row.transaction_costs)}</Item>
-          <Item>{row.expectancy_low == null ? "—" : usd(row.expectancy_low) + " to " + usd(row.expectancy_high)}</Item></TableRow>)}
+          <Item>{count(row.scored_trades)}</Item><Item>{count(row.unresolved_trades)}</Item><Item>{usd(row.average_winner, row.study)}</Item>
+          <Item>{usd(row.average_loser, row.study)}</Item><Item>{ratio(row.average_holding_sessions)}</Item><Item>{usd(row.transaction_costs, row.study)}</Item>
+          <Item>{row.expectancy_low == null ? "—" : usd(row.expectancy_low, row.study) + " to " + usd(row.expectancy_high, row.study)}</Item></TableRow>)}
       </Grid>
     </> : !pending && <Empty title="No saved configuration matches">Try another policy, cost scenario or study.</Empty>}
   </>
@@ -275,8 +275,8 @@ function Trades({ summary, dark }: { summary: Summary; dark: boolean }) {
         {result.value.rows.map(row => <TableRow key={row.id} data-state={selected?.id === row.id ? "selected" : undefined}>
           <Item><b>{row.symbol}</b></Item><Item>{row.signal}</Item><Item>{label(strategies, row.strategy)}</Item>
           <Item className={row.outcome === "win" ? "positive" : row.outcome === "loss" ? "negative" : ""}>{label(outcomes, row.outcome)}</Item>
-          <Item>{usd(row.entry)}</Item><Item>{usd(row.target)}</Item><Item>{usd(row.stop)}</Item><Item>{usd(row.exit)}</Item>
-          <Item>{realized(row.realized_r)}</Item><Item className={sign(row.net_pnl)}>{usd(row.net_pnl)}</Item>
+          <Item>{usd(row.entry, row.study)}</Item><Item>{usd(row.target, row.study)}</Item><Item>{usd(row.stop, row.study)}</Item><Item>{usd(row.exit, row.study)}</Item>
+          <Item>{realized(row.realized_r)}</Item><Item className={sign(row.net_pnl)}>{usd(row.net_pnl, row.study)}</Item>
           <Item>{reasonLabel(row.reason)}</Item><Item><Button variant="ghost" size="sm" onClick={() => setSelected(row)} aria-label={"View chart for " + row.symbol + " " + row.signal}>View</Button></Item>
         </TableRow>)}
       </Grid>
@@ -291,9 +291,9 @@ function Trades({ summary, dark }: { summary: Summary; dark: boolean }) {
       <p className="research-note">{label(strategies, selected.strategy)} · {label(outcomes, selected.outcome)} · {label(executionPolicies, selected.execution)} · entry {selected.entry_date ?? "—"} · exit {selected.exit_date ?? "—"}</p>
       {selected.reason && <p className="research-note">{reasonLabel(selected.reason)}{selected.detail ? " · " + selected.detail : ""}</p>}
       <div className="research-chart-facts">
-        <span>Entry band <b>{usd(selected.entry_low)} to {usd(selected.entry_high)}</b></span>
+        <span>Entry band <b>{usd(selected.entry_low, selected.study)} to {usd(selected.entry_high, selected.study)}</b></span>
         <span>Scheduled session <b>{selected.scheduled ?? "—"}</b></span>
-        <span>Invalidation <b>{usd(selected.invalidation)}</b></span>
+        <span>Invalidation <b>{usd(selected.invalidation, selected.study)}</b></span>
         <span>Range quality <b>{count(selected.quality)}</b></span>
       </div>
       {!!selected.ambiguities?.length && <p className="research-note">Daily-bar ambiguity · {selected.ambiguities.map(reasonLabel).join(", ")}</p>}

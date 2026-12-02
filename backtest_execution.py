@@ -358,9 +358,9 @@ def _completed_bar_exit(position: Position, bar: DailyBar) -> tuple[ExitReason, 
 def run_execution(
     bars: Iterable[DailyBar], plans: Iterable[EntryPlan], *,
     policy: ExecutionPolicy = ExecutionPolicy(), through: date | None = None,
-    limit_order: LimitOrderPolicy | None = None,
+    limit_order: LimitOrderPolicy | None = None, calendar_name: str = "XNYS",
 ) -> ExecutionReport:
-    """Process one symbol on XNYS. A missing bar never supplies a fill.
+    """Process one symbol on an exchange calendar (XNYS by default). A missing bar never supplies a fill.
 
     The default is opening-only. An optional conditional limit rests for the
     scheduled entry session and records an intraday decision at the close.
@@ -368,12 +368,12 @@ def run_execution(
     session by default). Open positions and timely plans remain open or pending
     in the report when the input ends.
     """
-    calendar = xcals.get_calendar("XNYS")
+    calendar = xcals.get_calendar(calendar_name)
     prices: dict[date, DailyBar] = {}
     previous = None
     for bar in bars:
         if (previous is not None and bar.session <= previous) or not calendar.is_session(bar.session):
-            raise ValueError("Price bars must be unique XNYS sessions in ascending order.")
+            raise ValueError(f"Price bars must be unique {calendar_name} sessions in ascending order.")
         prices[bar.session] = bar
         previous = bar.session
     if not prices:
