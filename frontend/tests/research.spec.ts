@@ -72,3 +72,33 @@ test("shows reliability limits, evidence and an empty research bundle", async ({
   await expect(page.getByText("Local research artifacts unavailable")).toBeVisible()
   await expect(page.getByRole("link", { name: "Reproduction instructions" })).toBeVisible()
 })
+
+test("report tables show a summary, sort, color signs and chart a column", async ({ page }) => {
+  const markdown = [
+    "# Charted report", "",
+    "| Formation | Cap | Closed | Realized R | Net/trade $ | Costs $ |",
+    "|---:|---:|---:|---:|---:|---:|",
+    "| 40 | 3 | 29 | -0.33 | -0.22 | 1.59 |",
+    "| 60 | 5 | 33 | 0.31 | 0.65 | 2.09 |",
+    "| 60 | 21 | 30 | 0.52 | 0.87 | 1.69 |",
+  ].join("\n")
+  await page.route("**/api/research/reports/**", route => route.fulfill({ json: { title: "Charted report", markdown } }))
+  await page.goto("/#/backtesting/journal")
+  const summary = page.getByLabel("Report summary")
+  await expect(summary.getByText("Setups tested")).toBeVisible()
+  await expect(summary.getByText("0.52R")).toBeVisible()
+  await expect(summary.getByText("60 · 21", { exact: true })).toBeVisible()
+  await expect(summary.getByText("1 / 3", { exact: true })).toBeVisible()
+  const table = page.getByRole("region", { name: "Report table" })
+  await expect(table.getByRole("cell", { name: "-0.33", exact: true })).toHaveClass(/negative/)
+  await expect(table.getByRole("cell", { name: "1.59", exact: true })).not.toHaveClass(/positive|negative/)
+  await table.getByRole("button", { name: "Realized R" }).click()
+  await expect(table.getByRole("columnheader", { name: "Realized R" })).toHaveAttribute("aria-sort", "descending")
+  await expect(table.locator("tbody tr").first().locator("td").nth(3)).toHaveText("0.52")
+  await page.getByRole("button", { name: "Show chart" }).click()
+  await expect(page.getByLabel("Chart column")).toHaveValue("3")
+  const chart = page.getByRole("img", { name: "Bar chart of Realized R by setup" })
+  await expect(chart.locator(".barlayer")).toBeVisible({ timeout: 15_000 })
+  await page.getByLabel("Chart column").selectOption({ label: "Net/trade $" })
+  await expect(page.getByRole("img", { name: "Bar chart of Net/trade $ by setup" })).toBeVisible()
+})

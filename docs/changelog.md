@@ -3,6 +3,7 @@
 ## December 2 2026
 
 - Made the Market overview counts open the Market Scanner filtered to the matching statuses. Stocks scanned shows all statuses. The selection updates the saved status filter. Scanner rules and thresholds are unchanged.
+- Added summary cards, sortable tables with signed-value colors and a sticky header, and optional bar charts to the saved research reports in the Backtesting journal. The saved reports and their figures are unchanged.
 - Moved the comments out of the research reproduction commands so each block can be pasted into zsh. See [Research dashboard](research.md#research-dashboard).
 
 ## November 29 2026

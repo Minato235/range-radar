@@ -324,6 +324,21 @@ button:focus-visible, a:focus-visible, select:focus-visible, summary:focus-visib
 .research .text-link { color:var(--target); text-underline-offset:3px; }
 .research .text-link:hover { text-decoration:underline; }
 .research .markdown { max-width:100%; }
+.report-summary { margin-top:4px; }
+.report-summary .research-stat small { overflow-wrap:anywhere; }
+.report-table { display:grid; gap:8px; margin:0 0 16px; min-width:0; }
+.report-table-tools { display:flex; align-items:end; flex-wrap:wrap; gap:9px; }
+.report-column { grid-template-columns:auto minmax(150px,240px); align-items:center; gap:8px; }
+.report-chart { min-width:0; width:100%; border:1px solid var(--border); border-radius:9px; overflow:hidden; }
+.report-scroll { max-height:480px; border:1px solid var(--border); border-radius:9px; }
+.markdown .report-scroll table { border-collapse:separate; border-spacing:0; font-size:12px; font-variant-numeric:tabular-nums; }
+.markdown .report-scroll th { position:sticky; top:0; z-index:1; background:var(--card); padding:0; white-space:nowrap; }
+.report-scroll th button { display:inline-flex; align-items:center; gap:4px; width:100%; padding:6px 8px; color:var(--secondary-text); font-weight:600; text-align:inherit; }
+.report-scroll th.numeric button { justify-content:flex-end; }
+.report-scroll th button:hover { color:var(--foreground); }
+.report-scroll th[aria-sort] button { color:var(--foreground); }
+.report-scroll .numeric { text-align:right; white-space:nowrap; }
+.report-scroll tbody tr:hover td { background:var(--surface-hover); }
 @media (max-width: 760px) {
   .research-overview-columns, .research-risk-columns { grid-template-columns:minmax(0,1fr); }
   .research { gap:13px; }

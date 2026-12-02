@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } fr
 import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
 import { FigureChart } from "./chart"
+import { ReportSummary, ReportTable, type TreeNode } from "./report-view"
 import { Empty, Fold, Help, Loading, Notice } from "./shared"
 import { Badge } from "./ui/badge"
 import { Button } from "./ui/button"
@@ -114,7 +115,7 @@ export default function ResearchDashboard({ section, focus, dark }: { section?: 
     {summary && !summary.available && current !== "journal" && <Card className="research-panel">
       <Empty title="Local research artifacts unavailable">{summary.message} <a className="text-link" href={kb(documented)}>Reproduction instructions</a></Empty>
     </Card>}
-    {summary && current === "journal" && <Journal summary={summary} focus={focus} />}
+    {summary && current === "journal" && <Journal summary={summary} focus={focus} dark={dark} />}
     {summary?.available && <>
       {current === "overview" && <Overview summary={summary} />}
       {current === "strategies" && <Comparison summary={summary} />}
@@ -390,7 +391,7 @@ function Risk({ summary }: { summary: Summary }) {
   </>
 }
 
-function Journal({ summary, focus }: { summary: Summary; focus?: string }) {
+function Journal({ summary, focus, dark }: { summary: Summary; focus?: string; dark: boolean }) {
   const verification = useTable<Verification>(summary, "verification")
   const id = summary.reports.find(report => report.id === focus)?.id ?? summary.reports[0]?.id
   const report = useResearch<{ title: string; markdown: string }>(id ? "/reports/" + encodeURIComponent(id) : null)
@@ -413,9 +414,10 @@ function Journal({ summary, focus }: { summary: Summary; focus?: string }) {
       change={value => {window.location.hash = researchTo("journal", value)}} /></div>}
     {report.error && <Notice error>{report.error}</Notice>}
     {report.pending && <Loading label="Loading saved report" />}
-    {report.value && <article className="markdown research-journal">
+    {report.value && <ReportSummary key={"summary-" + id} markdown={report.value.markdown} />}
+    {report.value && <article key={id} className="markdown research-journal">
       <ReactMarkdown remarkPlugins={[remarkGfm]} components={{
-        table: ({ children }) => <div className="markdown-table"><table>{children}</table></div>,
+        table: ({ node }) => <ReportTable node={node as unknown as TreeNode} dark={dark} />,
         a: ({ href = "", children }) => {
           const sample = /^support-trade-review\.html(?:#case-(\d+))?$/.exec(href)
           if (sample) return <a href={researchTo("visual", sample[1] ?? "")}>{children}</a>

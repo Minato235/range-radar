@@ -11,7 +11,7 @@ type PlotlyClient = {
 }
 
 let library: Promise<PlotlyClient> | undefined
-function getPlotly() {
+export function getPlotly() {
   if (!library) library = new Promise<PlotlyClient>((resolve, reject) => {
     const script = document.createElement("script")
     script.src = "/api/plotly.js"
