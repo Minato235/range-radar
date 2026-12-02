@@ -22,12 +22,16 @@ The read-only dashboard uses saved outputs. If the approved manifests, tapes, le
 
 After cloning, follow the setup and launch instructions in the project README and run the steps below from the project root. Restore the private snapshots if available. The download and universe-freeze steps are explicit and only needed for missing inputs. The later study steps use the locally saved manifests and ledgers. Current vendor downloads can differ from the approved archival snapshots because of revisions, symbol availability and corporate-action corrections. Preserve any approved artifacts before generating a new snapshot. Keep raw market data, the local CUSIP and weight snapshot, generated research artifacts, and the dashboard database out of Git.
 
+Download the original training tapes only if they are missing:
+
 ```sh
 mkdir -p artifacts
-
-# Only if the original training tapes are missing.
 .venv/bin/python -B research/fetch_support_bounce.py
+```
 
+Run the ten-stock studies:
+
+```sh
 .venv/bin/python -B -m support_bounce --manifest research/.cache/yahoo_support_bounce_2016_2020/manifest.json --output artifacts/support-bounce-real-ledger.json
 .venv/bin/python -B research/report_support_bounce.py artifacts/support-bounce-real-ledger.json
 .venv/bin/python -B -m direct_breakout --manifest research/.cache/yahoo_support_bounce_2016_2020/manifest.json --output artifacts/direct-breakout-ledger.json
@@ -38,16 +42,26 @@ mkdir -p artifacts
 .venv/bin/python -B research/report_limit_orders.py artifacts/limit-order-ledger.json
 .venv/bin/python -B -m research.support_reversal_study --manifest research/.cache/yahoo_support_bounce_2016_2020/manifest.json --approved artifacts/support-bounce-real-ledger.json --output artifacts/support-reversal-ledger.json
 .venv/bin/python -B research/report_support_reversal.py artifacts/support-reversal-ledger.json
+```
 
-# Freeze only if the local universe file is missing. Fetch only the missing tapes.
+Freeze the universe only if the local universe file is missing. The fetch downloads only the missing tapes:
+
+```sh
 .venv/bin/python -B -m research.freeze_expanded_universe
 .venv/bin/python -B -m research.fetch_expanded_support
+```
 
+Run the 100-stock study and diagnosis:
+
+```sh
 .venv/bin/python -B -m research.expanded_support_study --manifest research/.cache/yahoo_expanded_support_2016_2020/manifest.json --output artifacts/expanded-support-ledger.json
 .venv/bin/python -B research/report_expanded_support.py artifacts/expanded-support-ledger.json
 PYTHONPATH=. .venv/bin/python -B research/diagnose_support.py --ledger artifacts/expanded-support-ledger.json --manifest research/.cache/yahoo_expanded_support_2016_2020/manifest.json --output artifacts/support-diagnosis
+```
 
-# Publish the existing reports and ledgers without replaying any study.
+Publish the existing reports and ledgers without replaying any study:
+
+```sh
 .venv/bin/python -B -m research.publish_dashboard
 ```
 
