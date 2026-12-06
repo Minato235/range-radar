@@ -440,6 +440,98 @@ The pilot supports Alpaca SIP as a candidate for a broader research archive. Cov
 .venv/bin/python -B -m research.alpaca_intraday_pilot --offline
 ```
 
+## Phase 3.4B.3 historical intraday SIP archive
+
+The archive covers 2016–2022. It starts with the ten original research stocks and SPY. The 100-name expansion depends on the first-stage integrity check. The Alpaca Basic history probe returned zero minute bars for AAPL, MSFT and SPY in August–December 2015. The archive retains January 2016 onward and identifies January 4–March 30 as the first 60-session warm-up. A 60-session research window can start on March 31, 2016.
+
+Use explicit historical SIP requests with raw prices. Request no more than 10,000 rows per page, use the returned cursor, and cap the shared request rate below the observed Basic limit. Save each response page's regular-session rows as an atomic Zstandard-compressed Parquet shard. Checkpoint query fingerprints and cursors. Hash closed shards and record them in the partition and stage manifests. Completed partitions are verified and reused. Half-open calendar filtering keeps the minute stamped at the scheduled close outside core bars and records its occurrence separately. Vendor daily bars are retained in a separate partition family.
+
+The Stage 1 check requires at least 99.5% minute coverage in every symbol-year after removing documented whole-minute halt windows, no entirely empty eligible sessions, no invalid OHLCV, no absent vendor daily references, no unreconciled split events, and no synchronized unexplained gap of at least five consecutive slots across at least eight original symbol streams. The audit checks duplicates and ordering before deriving bars. Small, unresolved gaps stay visible and are not filled. The only preclassified halts are the verified whole-minute portions of the four March 2020 market-wide circuit breakers. Scheduled closures are reported separately. [NYSE circuit-breaker study](https://www.nyse.com/publicdocs/nyse/markets/nyse/Report_of_the_Market-Wide_Circuit_Breaker_Working_Group.pdf)
+
+The derived 15-, 60- and 240-minute bars start on the XNYS session-open grid. Each has actual duration, completion time, observed and missing minute counts, and a partial-duration flag. Empty buckets have no price row. Raw OHLC and observed core volume remain on the execution basis. The separate split-adjusted price columns use split factors through December 2022. Point-in-time research must rebase those factors to events effective by its analysis timestamp. Cash distributions are recorded separately, and the views do not reinvest them. The archive retains dated listing aliases and the frozen 2015 anchor metadata. The universe is a historical research sample with explicit lineage and survivorship limitations. It does not reconstruct daily historical membership.
+
+The raw data, action files, manifests and derived Parquet are ignored by Git. The local reports include per-session and per-symbol-year coverage, classified gap runs, weekday exchange closures and corporate actions. All prices in the archive are bounded before January 2023. Refer to the provider's terms before sharing any price data. [Historical bars API](https://docs.alpaca.markets/us/reference/stockbars) · [Corporate actions API](https://docs.alpaca.markets/us/reference/corporateactions-1) · [Redistribution policy](https://alpaca.markets/support/redistribute-alpaca-api)
+
+```sh
+.venv/bin/python -B -m research.alpaca_archive --stage 1
+.venv/bin/python -B -m research.audit_alpaca_archive --stage 1
+# A matching, passing Stage 1 audit is required to start the expansion.
+.venv/bin/python -B -m research.alpaca_archive --stage 2
+.venv/bin/python -B -m research.audit_alpaca_archive --stage 2
+```
+
+Add `--offline` to verify or rebuild outputs from the saved local snapshots without authenticating.
+
+### Stage 1 findings
+
+The original ten stocks and SPY returned 7,527,276 of 7,533,240 scheduled core minutes (99.9208%) and all 19,382 expected vendor daily bars. There were zero duplicate or invalid minute rows. The audit classified 616 missing minute slots as documented market-wide halts and left 5,348 unexplained. The download took 422.6 seconds for 1,279 paginated requests with zero retries. Compressed raw minute and daily shards occupy 261.2 MB and the derived bars occupy 35.6 MB.
+
+Stage 1 failed the coverage check. KO had no core minutes on March 8, 2022 despite an available SIP daily bar. AMZN covered 97,428 of 98,100 core minutes in 2021 (99.315%). All eleven streams were missing 11:19–11:26 ET on February 2, 2016. Narrow SIP re-queries returned the same emptiness for KO and the synchronized gap and the same AMZN counts for two sampled days. The cause of the missing data remains unresolved. The 100-stock expansion did not start.
+
+All three split dates and factors matched the archived daily reference. The action audit also surfaced cash-dividend date discrepancies for WMT and SPY and limited SPY reference coverage after training. The archive supports inspection of observed bars and their coverage flags. It has yet to qualify for continuous multi-timeframe backtesting across the original sample.
+
+## Phase 3.4B.3A historical data integrity resolution
+
+The original 99.5% symbol-year coverage floor and the other Stage 1 conditions still apply. The Stage 1 result remains failed. The integrity audit reads the original digest-verified archive and writes new eligibility files. All 11 securities have an available archive. The audit used thirteen one-minute SIP trade requests and three bounded corporate-action requests for diagnosis, with no changes to the original archive or ledgers.
+
+### Missing data findings
+
+| Duration in minutes | Unexplained runs | Missing symbol-minutes |
+| --- | ---: | ---: |
+| 1 | 1,864 | 1,864 |
+| 2–4 | 73 | 167 |
+| 5–14 | 19 | 144 |
+| 15–59 | 7 | 329 |
+| 60–119 | 2 | 120 |
+| 120–390 | 7 | 2,724 |
+
+- **KO on March 8, 2022.** The daily bar is available with volume of 2,179,697, but no core minute is present. SIP trade queries at 10:00 and 13:00 ET returned zero. KO had 566 prints in the next day's 10:00 control. JPM, XOM and WMT retained only the 09:30 minute on March 8 and on October 25, 2021. Sampled JPM and XOM trade probes also returned zero within the gaps. These long gaps remain unexplained.
+- **AMZN in 2021.** There were 645 missing runs across 170 sessions, totaling 672 minutes. The longest run was three minutes. All 179 trades in the sampled April 21 minute and all 125 in the sampled October 14 minute carried the odd-lot condition. The adjacent controls included price-eligible trades. This explains the absence of OHLC in those two sampled slots under Alpaca's trade-condition rules. It does not establish the cause of the remaining misses or provide a usable execution price for them. Median vendor daily volume was 2.97 million on affected sessions and 4.44 million on complete sessions. [Alpaca bar construction](https://docs.alpaca.markets/us/docs/market-data-faq)
+- **Cross-symbol interruptions.** All 11 streams were missing 11:19–11:26 ET on February 2, 2016. AAPL and SPY had no sampled trades inside the gap and both returned trades in the 11:30 control. Six streams also shared a 46-minute run on February 22, 2016. For that run, AAPL's sampled minute returned zero and the JPM control returned 142 prints. No corroborating exchange notice established a halt for either interval. These gaps remain unexplained.
+
+### Eligibility and open positions
+
+- A slot is **complete** when all required scheduled minutes have valid OHLCV and no documented halt overlaps it. Scheduled short buckets retain their actual duration. A planned signal may use a short bucket only if the research protocol specifies its treatment in advance. A **documented trading halt** slot overlaps a verified halt or its transition minute and otherwise has no unexplained missing data. **Incomplete** takes precedence if a required minute is otherwise missing or invalid. An empty session of a security with other available sessions remains incomplete. **Quarantined** requires a recorded reason to withhold an otherwise available security. **Unavailable** means there is no usable tape for the security. There are no quarantined or unavailable symbols in Stage 1.
+- The 15-, 60-, 240-minute and daily eligibility files contain every scheduled bucket, including empty ones, keyed by `started_at`. They carry completion times, actual durations and the observed, missing, unexplained and halt minute counts. Join price rows only from the corresponding immutable archive. Missing OHLCV stays null. An input is eligible only after every required scheduled candle has closed and its full formation and indicator history is complete. Use the available 2016 tape as warm-up. Do not shorten lookbacks across a gap or let a candle authorize a fill before its completion.
+- Evaluate entry eligibility before assessing any post-fill minute. The research adapter retains an opening fill in the ledger after an unexplained gap and records the first missing slot. No subsequent price becomes a realized exit for that trade. The position remains open for exposure control. The ledger summary keeps unresolved entries in the denominator and gives a total-loss floor, an adverse reopening or stop stress, and a capped target scenario. Stress and target values are sensitivity scenarios. They do not establish executable prices.
+- The halt guard blocks both partially halted transition minutes. Stops breached at the first reliable reopening minute use that observed opening as the reference, with slippage. A favorable reopening earns no target fill during that minute. Stops take priority when ordering is ambiguous, and ordinary target fills require a trade through the level. A cap during a halt or beyond the archive can leave the position unresolved. These minute-bar conventions cannot reconstruct exchange queueing, fractional-minute reopening or actual fills. [NYSE circuit-breaker study](https://www.nyse.com/publicdocs/nyse/markets/nyse/Report_of_the_Market-Wide_Circuit_Breaker_Working_Group.pdf)
+
+### Corporate actions and price basis
+
+| Security | Declared | Ex-dividend | Record | Payable | Cash per historical share |
+| --- | --- | --- | --- | --- | ---: |
+| WMT | 2022-02-17 | 2022-12-08 | 2022-12-09 | 2023-01-03 | $0.56 |
+| SPY | Unverified | 2016-03-18 | 2016-03-22 | 2016-04-29 | $1.04960 |
+| SPY | Unverified | 2018-06-15 | 2018-06-18 | 2018-07-31 | $1.24557 |
+| SPY | Unverified | 2022-12-16 scheduled | 2022-12-19 scheduled | 2023-01-31 scheduled | Unverified |
+
+Walmart's issuer notice supplies the declaration, record and payment dates. Under the then-applicable NYSE settlement rule, the ex-date was the session before the record date. The saved $0.186667 cash amount returns to $0.56 on the historical share basis, and Yahoo and Alpaca raw closes agree after applying the same scale. The bounded snapshot ended by processing date and could miss ex-dates with January payments. That is a plausible explanation for WMT and the December 2022 SPY scheduled distribution. The audit did not query a January market-data window. [Walmart announcement](https://corporate.walmart.com/news/2022/02/17/walmart-raises-annual-dividend-to-2-24-per-share-marking-49th-consecutive-year-of-dividend-increases) · [NYSE settlement change](https://www.nyse.com/publicdocs/nyse/regulation/nyse/Changes_Related_to_the_Shortened_Settlement_Cycle_T%2B2.pdf)
+
+The contemporaneous SPY prospectuses and archived Yahoo reference reconcile the two older ex-dates with the corresponding record and payment schedules. The bounded Alpaca action queries still omitted both. Their scheduled payments fell within earlier search windows. The omission's cause remains unresolved. The adjusted-to-raw close factor changes agree with the expected cash factors in all three comparable cases within 0.03 basis points. A roughly ten-cent Yahoo/SIP raw close difference remains near the June 2018 SPY event. The approved SPY reference ends in 2020. [2016 SPY prospectus](https://www.sec.gov/Archives/edgar/data/884394/000119312516435459/d74633d497.htm) · [2018 SPY prospectus](https://www.sec.gov/Archives/edgar/data/884394/000119312518014271/d469152d497.htm) · [2022 SPY prospectus](https://www.sec.gov/Archives/edgar/data/884394/000119312522021640/d280704d485bpos.htm) · [Historical distribution amounts](https://www.sec.gov/Archives/edgar/data/200245/000095010320015528/dp134175_424b2-us2008942.htm)
+
+The audit independently rebuilt raw ranges and verified split-only adjusted OHLC for 675,830 archived intraday bars. Use raw execution prices with dated split rebasing of levels and quantities. An analysis that includes total return must account for each eligible distribution once, either as a verified cash entitlement on the raw basis or through a total-return series. This restricted audit uses price-only R and applies no cash adjustment or entitlement to a trade. Dividend-inclusive performance remains outside the certified use of this snapshot.
+
+### Restricted coverage and decision
+
+There are 18,571 complete stock-plus-SPY symbol-sessions out of 19,382. A stricter coverage benchmark uses the last 40 or 60 scheduled sessions, complete on the stock and SPY, plus a complete current candle on both. This is a data-availability measurement for the ten stocks, with SPY used as context. The intraday figures require nominal duration, while the daily figures use the actual scheduled session length. These counts are potential observations and do not represent strategy signals or trades.
+
+| Current candle | 40 complete prior sessions | 60 complete prior sessions |
+| --- | ---: | ---: |
+| 15 minutes | 337,044 | 308,445 |
+| 60 minutes | 77,721 | 71,125 |
+| 240 minutes | 12,882 | 11,787 |
+| Daily | 12,971 | 11,873 |
+
+With the 60-session benchmark, 11,910 opening opportunities have a complete opening minute and eligible history. Of those, 181 encounter an interruption in a five-session window that fits inside the archive and 40 have a cap past the archive boundary. At 21 sessions, 709 encounter an interruption and 200 have a cap past the archive boundary. These forward-looking counts are exposure diagnostics only. An actual position may exit before an interruption. AMZN in 2021 retains no 40- or 60-session benchmarking opportunities even though 82 sessions are individually complete. Eligibility can change the stock, year and liquidity mix substantially.
+
+Use this archive for exploratory, complete-input, price-only research on the 11 existing streams. Predeclare exact candle dependencies and history requirements. Report eligibility denominators and unresolved outcomes by symbol and year, and retain all accepted entries in sensitivity summaries. Do not interpret a complete-window result as representative performance for the original universe. Continuous replay, dividend-inclusive returns and the Stage 2 expansion remain blocked.
+
+```sh
+.venv/bin/python -B -m research.report_intraday_integrity
+```
+
+The command reads the previously saved, ignored diagnostic snapshot and reproduces the separate report and eligibility files offline. The approved archive and Stage 1 manifest are read-only inputs.
+
 ## Trading education and papers
 
 - [Charles Schwab, Use Support and Resistance to Read Stock Charts](https://www.schwab.com/learn/story/use-support-and-resistance-to-read-stock-charts) introduces support and resistance with stock chart examples.

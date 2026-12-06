@@ -46,9 +46,9 @@ export const PriceChart = memo(function PriceChart({ analysis, scenario, trades,
     scenario={scenario} trades={trades} dark={dark} colors={analysis.trade_colors} />
 })
 
-export const FigureChart = memo(function FigureChart({ figure, symbol, asOf, scenario = null, trades = false, dark, colors, historical = false }: {
+export const FigureChart = memo(function FigureChart({ figure, symbol, asOf, scenario = null, trades = false, dark, colors, historical = false, description }: {
   figure: Figure | null; symbol: string; asOf: string | null; scenario?: Prices | null; trades?: boolean
-  dark: boolean; colors?: Record<keyof Prices, string>; historical?: boolean
+  dark: boolean; colors?: Record<keyof Prices, string>; historical?: boolean; description?: string
 }) {
   const frame = useRef<HTMLDivElement>(null)
   const plot = useRef<HTMLDivElement>(null)
@@ -158,7 +158,7 @@ export const FigureChart = memo(function FigureChart({ figure, symbol, asOf, sce
   ].filter((value): value is string => typeof value === "string"))] : []
   return <div className={"chart-frame" + (mode ? " chart-fullscreen" : "") + (mode === "overlay" ? " chart-overlay" : "")} ref={frame}>
     <div className="chart-toolbar">
-      <span><b>{symbol}</b> <span>· Daily candles and volume</span></span>
+      <span><b>{symbol}</b> {!description && <span>· Daily candles and volume</span>}</span>
       <div>
         <Button size="icon-sm" variant="ghost" aria-label="Reset chart view" onClick={() => setReset(value => value + 1)}><RefreshCcw size={14} /></Button>
         <Button size="icon-sm" variant="ghost" aria-label={mode ? "Exit full screen chart" : "Full screen chart"} onClick={() => void fullscreen()}>{mode ? <Minimize2 size={16} /> : <Maximize2 size={16} />}</Button>
@@ -167,7 +167,7 @@ export const FigureChart = memo(function FigureChart({ figure, symbol, asOf, sce
     {error && <Notice error>{error}</Notice>}
     {!ready && !error && <Loading label="Loading interactive chart" />}
     <div className={"plot-area" + (!ready ? " plot-loading" : "")}>
-      <div ref={plot} className="plot-inner" aria-label={symbol + " candlestick and volume chart"} />
+      <div ref={plot} className="plot-inner" aria-label={description ?? symbol + " candlestick and volume chart"} />
     </div>
     {!mode && labels.length > 0 && <Fold title="Chart legend">
       <ul className="research-chart-legend">{labels.map(label => <li key={label}>{label}</li>)}</ul>

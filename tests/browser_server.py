@@ -17,6 +17,7 @@ from range_detection import RangeRules
 from scan_service import run_market_scan
 from test_frontend_api import seed_cached_universe, seed_india_universe
 from test_research_dashboard import seed_research_bundle
+from test_research_lab import seed_research_lab
 
 
 def delayed_scan(*args):
@@ -31,6 +32,11 @@ if __name__ == "__main__":
         research = Path(supplied_research) if supplied_research else Path(directory) / "research.sqlite3"
         if not supplied_research:
             seed_research_bundle(research)
+        supplied_artifacts = os.environ.get("RANGE_RADAR_RESEARCH_ARTIFACTS")
+        artifacts = Path(supplied_artifacts) if supplied_artifacts else Path(directory) / "research-artifacts"
+        if not supplied_artifacts:
+            artifacts.mkdir()
+            seed_research_lab(artifacts)
         open_store = market_data.open_store
         store = lambda: open_store(database)
         with (
@@ -42,4 +48,4 @@ if __name__ == "__main__":
             seed_cached_universe(store)
             seed_india_universe(store)
             run_market_scan(RangeRules(), False)
-            uvicorn.run(api.create_app(research_path=research), host="127.0.0.1", port=8015)
+            uvicorn.run(api.create_app(research_path=research, research_artifacts=artifacts), host="127.0.0.1", port=8015)

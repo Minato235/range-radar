@@ -12,7 +12,8 @@ import { currencyOf, errorMessage, jsonRequest, marketOf, request, routeTo, STAT
 
 const Learn = lazy(() => import("@/components/learn"))
 const ResearchDashboard = lazy(() => import("@/components/research-dashboard"))
-const destinations = ["overview", "scanner", "stock", "watchlist", "simulator", "learn", "backtesting"]
+const ResearchLab = lazy(() => import("@/components/research-lab"))
+const destinations = ["overview", "scanner", "stock", "watchlist", "simulator", "learn", "backtesting", "research-lab"]
 
 export function App() {
   const [data, setData] = useState<Bootstrap | null>(null)
@@ -242,6 +243,9 @@ export function App() {
             {page === "learn" && !docsError && <Suspense fallback={<Loading label="Loading documentation" />}><Learn docs={docs} documentId={arg1} sectionId={arg2} /></Suspense>}
             {page === "backtesting" && <Suspense fallback={<Loading label="Loading historical research" />}>
               <ResearchDashboard section={arg1} focus={arg2} dark={dark} />
+            </Suspense>}
+            {page === "research-lab" && <Suspense fallback={<Loading label="Loading Research Lab" />}>
+              <ResearchLab section={arg1} focus={arg2} dark={dark} />
             </Suspense>}
           </>}
         </main>

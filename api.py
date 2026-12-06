@@ -27,6 +27,7 @@ from knowledge_base import dashboard_markdown, load_documents
 import market_data
 from market_data import MARKETS, Market
 from research_dashboard import BUNDLE, research_router
+from research_lab import ARTIFACTS as LAB_ARTIFACTS, research_lab_router
 from range_detection import RangeMetrics, RangeRules, SupportReview
 from scan_service import Result, Scan, evaluate, ranked_results, run_market_scan, snapshot_results
 from trade_setups import SetupRules, analyze_setups
@@ -247,7 +248,7 @@ def _setup(setup) -> dict:
     }
 
 
-def create_app(*, research_path: Path = BUNDLE) -> FastAPI:
+def create_app(*, research_path: Path = BUNDLE, research_artifacts: Path = LAB_ARTIFACTS) -> FastAPI:
     jobs = {key: ScanJobs(market) for key, market in MARKETS.items()}
 
     @asynccontextmanager
@@ -259,6 +260,7 @@ def create_app(*, research_path: Path = BUNDLE) -> FastAPI:
     app = FastAPI(title="Range Radar", lifespan=lifespan)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "[::1]"])
     app.include_router(research_router(research_path))
+    app.include_router(research_lab_router(research_artifacts))
 
     @app.middleware("http")
     async def protect_local_writes(request: Request, call_next):

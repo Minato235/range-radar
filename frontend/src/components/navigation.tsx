@@ -8,7 +8,7 @@ import { routeTo, themeChoices, type Member, type Theme } from "@/lib/radar"
 
 const pages = [
   ["overview", "Overview"], ["scanner", "Market Scanner"], ["stock", "Stock Analysis"],
-  ["watchlist", "Watchlist"], ["simulator", "Trade Simulator"], ["learn", "Learn"], ["backtesting", "Backtesting"],
+  ["watchlist", "Watchlist"], ["simulator", "Trade Simulator"], ["learn", "Learn"], ["backtesting", "Backtesting"], ["research-lab", "Research Lab"],
 ] as const
 
 export function Navigation({ page, members, theme, setTheme, dark, symbol }: {
