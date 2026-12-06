@@ -3,10 +3,10 @@ import { errorMessage, request } from "@/lib/radar"
 import type { Verification } from "@/lib/research"
 
 export type Artifact = { id: string; label: string; type: string; bytes: number }
-export type Status = "engineering" | "pilot" | "exploratory" | "inconclusive" | "rejected" | "blocked" | "restricted"
+export type Status = "engineering" | "pilot" | "exploratory" | "inconclusive" | "rejected" | "blocked" | "restricted" | "readiness"
 export type Phase = {
   id: string; title: string; date: string; status: Status; question: string; conclusion: string
-  files: Artifact[]; configurations: string | null
+  files: Artifact[]; configurations: string | null; summary_only: boolean
 }
 export type Catalog = { phases: Phase[]; verification: (Verification & { scope?: string })[]; series: string[] }
 export type Row = Record<string, string | null>
@@ -23,7 +23,7 @@ export type TradeSeries = { trades: number; win_rate: number | null; returns: nu
 
 export const statusLabels: Record<Status, string> = {
   engineering: "Engineering verified", pilot: "Data feasibility", exploratory: "Exploratory", inconclusive: "Inconclusive",
-  rejected: "Rejected", blocked: "Integrity gate failed", restricted: "Restricted research",
+  rejected: "Rejected", blocked: "Integrity gate failed", restricted: "Restricted research", readiness: "Readiness assessed",
 }
 export const artifactPath = (id: string) => id.split("/").map(encodeURIComponent).join("/")
 export const artifactUrl = (id: string) => "/api/research-lab/file/" + artifactPath(id)

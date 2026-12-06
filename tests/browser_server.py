@@ -16,6 +16,7 @@ import market_data
 from range_detection import RangeRules
 from scan_service import run_market_scan
 from test_frontend_api import seed_cached_universe, seed_india_universe
+from test_phase4_publication import seed_phase4
 from test_research_dashboard import seed_research_bundle
 from test_research_lab import seed_research_lab
 
@@ -37,6 +38,7 @@ if __name__ == "__main__":
         if not supplied_artifacts:
             artifacts.mkdir()
             seed_research_lab(artifacts)
+            seed_phase4(artifacts)
         open_store = market_data.open_store
         store = lambda: open_store(database)
         with (

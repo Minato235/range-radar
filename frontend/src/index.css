@@ -377,6 +377,8 @@ button:focus-visible, a:focus-visible, select:focus-visible, summary:focus-visib
 .lab-status-exploratory { color:var(--target); }
 .lab-status-inconclusive, .lab-status-restricted { color:var(--conditional); }
 .lab-status-rejected, .lab-status-blocked { color:var(--negative); }
+.lab-status-readiness { color:var(--conditional); }
+.phase4-digest { color:var(--secondary-text); font-size:12px; overflow-wrap:anywhere; }
 .lab-evidence { display:grid; gap:8px; }
 .lab-evidence > div { display:flex; gap:6px 10px; align-items:baseline; flex-wrap:wrap; font-size:13px; }
 .lab-evidence dd, .lab-phase-summary dd { color:var(--secondary-text); }

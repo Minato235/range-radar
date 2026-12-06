@@ -5,7 +5,8 @@ test("opens all Research Lab tabs and reports the saved archive gate and verific
   await expect(page.getByRole("heading", { name: "Research Lab", exact: true })).toBeVisible()
   const nav = page.getByRole("navigation", { name: "Research Lab sections" })
   await expect(nav.getByRole("link")).toHaveText([
-    "Research Overview", "Strategy Experiments", "Backtesting Results", "Data Integrity", "Multi-Timeframe Analysis", "Research History",
+    "Research Overview", "Stock Selection", "Strategy Comparison", "Annual Results", "Trade Visual Review", "Data Integrity",
+    "Strategy Experiments", "Backtesting Results", "Multi-Timeframe Analysis", "Research History",
   ])
   await expect(page.getByText("1,791", { exact: true })).toBeVisible()
   await expect(page.getByText("Stage 1 integrity gate failed", { exact: true })).toBeVisible()
@@ -24,6 +25,32 @@ test("opens all Research Lab tabs and reports the saved archive gate and verific
   await expect(page.getByText("An accepted entry stays in its ledger", { exact: false })).toBeVisible()
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
   expect(overflow).toBeLessThanOrEqual(1)
+})
+
+test("publishes approved selection, annual and trade evidence while keeping the holdout locked", async ({ page }) => {
+  await page.goto("/#/research-lab/selection")
+  await expect(page.getByRole("table", { name: "Selection decisions", exact: true }).getByText("Fixture accepted")).toBeVisible()
+  await page.getByLabel("Eligibility status").selectOption("rejected")
+  await expect(page.getByRole("table", { name: "Selection decisions", exact: true }).getByText("Volume at gate")).toBeVisible()
+  await expect(page.getByText("Fixture accepted")).toHaveCount(0)
+  await page.getByRole("link", { name: "Trade Visual Review", exact: true }).click()
+  await page.getByRole("button", { name: "Review DEMO.A 2016-12-29" }).click()
+  await expect(page.getByRole("heading", { name: "DEMO.A trade review" })).toBeVisible()
+  await expect(page.locator('[aria-label="DEMO.A historical trade chart"] .candlesticklayer, [aria-label="DEMO.A historical trade chart"] .boxlayer')).toBeVisible()
+  await expect(page.getByText("2017-01-03 · $12.00")).toBeVisible()
+
+  await page.goto("/#/backtesting/annual")
+  const results = page.getByRole("table", { name: "Annual results by accounting basis" })
+  await expect(results.getByRole("row", { name: "Winning trades 1 0" })).toBeVisible()
+  await expect(results.getByRole("row", { name: "Maximum drawdown Unavailable Unavailable" })).toBeVisible()
+  await page.getByLabel("Research year").selectOption("2017")
+  await expect(results.getByRole("row", { name: "Winning trades Unavailable 1" })).toBeVisible()
+  await page.getByLabel("Research year").selectOption("2023")
+  await expect(page.getByText("2023 final holdout is locked.")).toBeVisible()
+  await expect(results).toHaveCount(0)
+
+  await page.goto("/#/research-lab/history/3.5B")
+  await expect(page.getByText("Summary-only evidence.")).toBeVisible()
 })
 
 test("filters archived experiments and opens original reports and modeled-performance charts", async ({ page }) => {

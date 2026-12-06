@@ -1,5 +1,10 @@
 # Changelog
 
+## December 6 2026
+
+- Added the Phase 4 Research Lab views for point-in-time stock selection, strategy comparisons, annual cohorts and visual trade review. Backtesting shares the annual view. The read-only publication API loads approved training and previously examined validation receipts, preserves missing metrics and keeps the final holdout locked. Historical Phase 3.5 results display their summary-only evidence status when input bundles are missing.
+- Documented the draft Phase 4 protocol and daily data-readiness assessment. The saved US files cover a selected historical sample and lack sufficient early warm-up for the 252-session strategy. Provider acquisition and scored 2016 research both require approval. The failed SIP integrity gate and previous studies remain in place.
+
 ## December 2 2026
 
 - Added the Phase 3.5B training study of two support-bounce filters, recorded before the run: the benchmark above its 200-session average, and a resistance touch within 15 sessions. It covers the US ten stocks and the India Nifty 50 with unchanged rules and baseline costs, and adds a pre-2016 benchmark tape used only by the trend filter. No filter passed the recorded decision test. The Backtesting dashboard lists the filtered variants as strategies. Live scanner rules are unchanged. Tests: `tests/test_trend_filter.py`. See [Phase 3.5B trend and resistance-recency filters](research.md#phase-3-5b-trend-and-resistance-recency-filters).

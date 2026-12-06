@@ -38,6 +38,10 @@ If you already have the locally saved research reports and ledgers, publish the 
 
 The index is stored in `artifacts/research-dashboard.sqlite3`. Refresh the dashboard after publishing. Use [the research reproduction instructions](docs/research.md#research-dashboard) to rebuild missing inputs. Keep the retrieved price tapes, historical holdings snapshot, generated research outputs and screenshots local. Exact historical reproduction requires the saved training snapshot.
 
+## Phase 4 research
+
+Open **Research Lab** for dynamic stock selection, strategy comparisons, annual results, trade review and data integrity. Backtesting also links to the approved annual results. The [draft protocol](docs/phase4_protocol.md), [data-readiness audit and acquisition plan](docs/phase4_data_readiness.md), and [versioned publication format](docs/phase4_publication.md) describe the new workflow. The 2016 scored pilot awaits approval, and the 2023–2025 holdout remains locked.
+
 ## Streamlit fallback
 
 Activate the same Python environment and run:

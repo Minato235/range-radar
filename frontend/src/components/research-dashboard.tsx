@@ -1,9 +1,10 @@
-import { ArrowRight, BookOpen, ChartCandlestick, ClipboardCheck, FlaskConical, Layers3, Search, ShieldAlert } from "lucide-react"
+import { ArrowRight, BookOpen, CalendarDays, ChartCandlestick, ClipboardCheck, FlaskConical, Layers3, Search, ShieldAlert } from "lucide-react"
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react"
 import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
 import { FigureChart } from "./chart"
 import { ReportSummary, ReportTable, type TreeNode } from "./report-view"
+import { Phase4Research } from "./phase4-research"
 import { Empty, Fold, Help, Loading, Notice } from "./shared"
 import { Badge } from "./ui/badge"
 import { Button } from "./ui/button"
@@ -21,6 +22,7 @@ const sections = [
   ["overview", "Overview", FlaskConical], ["strategies", "Strategies", Layers3],
   ["configurations", "Configurations", ClipboardCheck], ["trades", "Trades", Search],
   ["visual", "Visual review", ChartCandlestick], ["risk", "Risk & reliability", ShieldAlert], ["journal", "Journal", BookOpen],
+  ["annual", "Annual Results", CalendarDays],
 ] as const
 
 const count = (value: number | null | undefined) => value == null ? "—" : int.format(value)
@@ -107,16 +109,18 @@ export default function ResearchDashboard({ section, focus, dark }: { section?: 
   const status = useResearch<Summary>("")
   const summary = status.value
   const current = sections.some(([name]) => name === section) ? section : "overview"
+  const annual = current === "annual"
   return <section className="research">
     <div className="page-heading research-page-heading">
-      <div><h1>Historical Research</h1><p>Saved training studies and modeled trade outcomes</p></div>
-      <Badge variant="outline" className="research-training">Exploratory · 2016–2020</Badge>
+      <div><h1>Historical Research</h1><p>{annual ? "Published Phase 4 outcomes by year" : "Saved training studies and modeled trade outcomes"}</p></div>
+      <Badge variant="outline" className="research-training">{annual ? "Phase 4 · approved receipts" : "Exploratory · 2016–2020"}</Badge>
     </div>
     <nav className="research-nav" aria-label="Research sections">{sections.map(([id, name, Icon]) =>
       <a key={id} href={researchTo(id)} aria-current={current === id ? "page" : undefined}><Icon size={15} aria-hidden />{name}</a>)}</nav>
-    {status.error && <Notice error>{status.error}</Notice>}
-    {status.pending && <Loading label="Loading research bundle" />}
-    {summary && !summary.available && current !== "journal" && <Card className="research-panel">
+    {annual && <Phase4Research key={focus} view="annual" focus={focus} dark={dark} />}
+    {status.error && !annual && <Notice error>{status.error}</Notice>}
+    {status.pending && !annual && <Loading label="Loading research bundle" />}
+    {summary && !summary.available && !annual && current !== "journal" && <Card className="research-panel">
       <Empty title="Local research artifacts unavailable">{summary.message} <a className="text-link" href={kb(documented)}>Reproduction instructions</a></Empty>
     </Card>}
     {summary && current === "journal" && <Journal summary={summary} focus={focus} dark={dark} />}

@@ -1,5 +1,28 @@
 # Range Radar — current project state
 
+## Phase 4.0 and 4.1 checkpoint — December 6, 2026
+
+**Current objective.** Test reproducible range support bounce, 52-day low recovery and 52-week low recovery across dynamically eligible US-listed common stocks. Use the preceding 20 completed sessions and an average strictly above 2 million as-traded shares. Historical listings, including reliably identified delistings, define the universe. The live US and India scanner universes remain separate from this research.
+
+**Delivered.** The existing Research Lab now has a Phase 4 overview, stock-selection funnel and filters, planned/published strategy comparisons, annual results, visual trade review, and a daily readiness view beside the historical SIP audit. Backtesting shares the annual-results view. The Research History and Strategy Experiments tabs preserve prior studies and show 3.5A/3.5B as summary-only with this checkout's missing input bundles. Approved result receipts use a versioned, read-only API. No Phase 4 outcome has been published. Missing fields are unavailable and explicit zeros are preserved. Entry-year cohorts and calendar-year realized results have separate columns.
+
+**Data.** The original, expanded and validation manifests matched 11/11, 84/84 and 82/82 tape references respectively. The local daily data is a fixed, selected sample without a whole-market historical security master. It has 106 warm-up sessions in the original tapes. A full 252-session lookback at the start of 2016 would require 146 additional sessions for those continuously listed names. The readiness report proposes a bounded Sharadar Prices evaluation as a first option, subject to the user's approval and confirmation of coverage, as-traded volume, terminal-event economics and licensing.
+
+**Boundary.** The Phase 4 protocol is a draft for approval. Stage 1 SIP coverage still fails. No acquisition, scored Phase 4.2 pilot or Stage 2 expansion ran. The 2021–2022 period carries its previously examined designation and 2023–2025 remains locked. There is still no validated trading edge.
+
+**Engineering verification.** The TypeScript/Vite production build, all 160 Python regression tests and all 30 Playwright cases passed. Playwright exercised 15 scenarios in each of desktop Chromium and mobile emulation, including the legacy and new publication flows. The publication tests use isolated synthetic evidence. Local screenshots cover the nine modified research views plus the locked-holdout state on both device sizes.
+
+**Review materials**
+
+- [Draft protocol and primary experiment family](docs/phase4_protocol.md)
+- [Daily readiness audit, vendor comparisons, cost and storage estimates](docs/phase4_data_readiness.md)
+- [Publication contract and approval process](docs/phase4_publication.md)
+- [Desktop and mobile screenshot gallery](artifacts/phase4-screenshots/INDEX.md) and [browser test report](artifacts/phase4-verification/browser.json), saved locally under Git-ignored `artifacts/`
+
+The local Phase 4 Git checkpoint builds on `6741008`, which preserved the earlier Research Lab and the original audit. The detailed findings below retain that pre-Phase 4 snapshot, including its historical branch, application and test counts.
+
+## Pre-Phase 4 audit snapshot
+
 **Audit date:** December 6, 2026 (America/New_York)  
 **Checkout:** `main` at `8b6683b`, five commits ahead of the locally recorded `origin/main` at `752fbda`. This report describes the working tree, including the uncommitted Research Lab.
 

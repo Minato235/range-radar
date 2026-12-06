@@ -12,6 +12,8 @@ from typing import Annotated
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import FileResponse
 
+from research.publication import phase4_router
+
 ROOT = Path(__file__).resolve().parent
 ARTIFACTS = ROOT / "artifacts"
 DOCS = ROOT / "docs"
@@ -44,6 +46,9 @@ PHASES = (
     Phase("2.5", "React dashboard baseline", "2026-11-29", "engineering",
           "Can the React dashboard share the stored scan and replay behavior with the original Streamlit application?",
           "Moved presentation to the React dashboard while keeping the scanner and simulator calculations shared."),
+    Phase("3.1", "Fixed-horizon research protocol", "2026-11-29", "engineering",
+          "How will the historical benchmark and chronological splits be evaluated?",
+          "Specified the training, validation and holdout periods and six historical holding caps."),
     Phase("3.2A", "Execution foundation", "2026-11-29", "engineering",
           "Can a dated, fixed-horizon replay enforce risk and execution rules without lookahead?",
           "Established the replay protocol, modeled costs and synthetic execution checks."),
@@ -125,8 +130,32 @@ PHASES = (
           "Complete-input exploratory price-only research is feasible with an unresolved-outcome ledger. Broader replay remains blocked.",
           (*reports("alpaca-intraday-integrity/", "eligibility-counts.csv", "extended-gaps.csv", "gap-bands.csv", "gap-durations.csv", "gaps-by-symbol-year.csv",
               "integrity.json", "potential-path-coverage.csv", "synchronized-gaps.csv", "usable-opportunities.csv"), "alpaca-intraday-integrity-diagnostics/bounded-sip.json")),
+    Phase("3.5A", "India support bounce", "2026-12-02", "exploratory",
+          "Do the original support-bounce rules transfer to the frozen Nifty 50?",
+          "Mean realized R was negative in all 24 baseline and fee-sensitivity cells.",
+          ("india-support-report.md", "india-support-configurations.csv", "india-support-ledger.json", "india-support-fees-ledger.json"),
+          configurations="india-support-configurations.csv"),
+    Phase("3.5B", "Trend and resistance-recency filters", "2026-12-02", "rejected",
+          "Do trend and resistance recency improve support bounce across the US and India samples?",
+          "None of the three filter arms met the predefined two-market pass criteria.",
+          ("trend-filter-report.md", "trend-filter-configurations.csv", "trend-filter-decision.csv",
+           "trend-filter-us-ledger.json", "trend-filter-india-ledger.json"), configurations="trend-filter-configurations.csv"),
+    Phase("4.0", "Dynamic selection research foundation", "2026-12-06", "engineering",
+          "How will dynamic eligibility, risk, outcomes and evidence be defined and displayed?",
+          "The draft protocol and read-only publication interface are available for review.",
+          documents=("phase4_protocol.md", "phase4_publication.md")),
+    Phase("4.1", "Daily historical data readiness", "2026-12-06", "readiness",
+          "Can the saved daily archives support point-in-time broad US equity selection?",
+          "The saved tapes support bounded engineering checks. A broad historical security master and complete warm-up remain acquisition gates.",
+          documents=("phase4_data_readiness.md",)),
 )
-VERIFICATION = ("research-verification.json", "research-lab/stage-1-verification.json", "research-lab/checkpoint-verification.json")
+SUMMARY_TABLES = frozenset({"india-support-configurations.csv", "trend-filter-configurations.csv", "trend-filter-decision.csv"})
+SUMMARY_INPUTS = {
+    "3.5A": ("yahoo_india_support_2016_2020",),
+    "3.5B": ("yahoo_india_support_2016_2020", "yahoo_support_bounce_2016_2020", "benchmark_trend_2014_2020"),
+}
+VERIFICATION = ("research-verification.json", "research-lab/stage-1-verification.json", "research-lab/checkpoint-verification.json",
+                "phase4-verification/receipt.json")
 SAVED_FILES = frozenset((*VERIFICATION, *(name for phase in PHASES for name in phase.artifacts)))
 DIMENSIONS = frozenset("partition formation cap arm strategy variant scenario execution policy cost mode study cohort symbol sector year signal_year axis group minutes prior_sessions holding_cap classification".split())
 SERIES = {
@@ -141,7 +170,8 @@ def document_sections(path):
     parts = re.split(r"^## (.+)\n", path.read_text(encoding="utf-8"), flags=re.MULTILINE)
     sections = dict(zip(parts[1::2], parts[2::2], strict=True))
     phases = {heading.split()[1]: value for heading, value in sections.items() if heading.startswith("Phase ")}
-    return {**phases, "3.2A": sections.get("Fixed-horizon backtesting protocol", ""),
+    fixed_horizon = sections.get("Fixed-horizon backtesting protocol", "")
+    return {**phases, "3.1": fixed_horizon, "3.2A": fixed_horizon,
             "methods": sections.get("Pattern library review", "")}
 
 
@@ -228,10 +258,21 @@ def trade_series(path, configuration, symbol):
 def research_lab_router(artifacts=ARTIFACTS, docs=DOCS):
     router = APIRouter(prefix="/api/research-lab", tags=["local research lab"])
     artifacts, docs = artifacts.resolve(), docs.resolve()
+    router.include_router(phase4_router(artifacts))
+
+    def saved_path(name):
+        path = artifacts / name
+        if path.is_file() and path.resolve() == path:
+            return path
+        if name in SUMMARY_TABLES:
+            path = ROOT / "results" / name
+            if path.is_file() and path.resolve() == path:
+                return path
+        return None
 
     def allowed_file(name):
-        file = artifacts / name
-        if name not in SAVED_FILES or not file.is_file() or file.resolve() != file:
+        file = saved_path(name) if name in SAVED_FILES else None
+        if file is None:
             raise HTTPException(404, "This saved research artifact is unavailable.")
         return file
 
@@ -241,11 +282,18 @@ def research_lab_router(artifacts=ARTIFACTS, docs=DOCS):
         for phase in PHASES:
             files = []
             for name in sorted(phase.artifacts):
-                path = artifacts / name
-                if path.is_file() and path.resolve() == path:
+                path = saved_path(name)
+                if path is not None:
                     files.append(file_record(path, name))
+            evidence = {item["id"] for item in files}
+            needs = {name for name in phase.artifacts if name.endswith(("-ledger.json", "-report.md"))}
+            inputs = SUMMARY_INPUTS.get(phase.id)
+            summary_only = inputs is not None and (not needs <= evidence or not all(
+                (ROOT / "research" / ".cache" / name / "manifest.json").is_file() for name in inputs
+            ))
             phases.append({"id": phase.id, "title": phase.title, "date": phase.day, "status": phase.status,
                            "question": phase.question, "conclusion": phase.conclusion, "files": files,
+                           "summary_only": summary_only,
                            "configurations": phase.configurations if any(item["id"] == phase.configurations for item in files) else None})
         evidence = [row for name in VERIFICATION for row in (read_saved(artifacts / name, []) or [])]
         return {"phases": phases, "verification": evidence, "series": [key for key, (name, _) in SERIES.items() if (artifacts / name).is_file()]}

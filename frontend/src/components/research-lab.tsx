@@ -1,4 +1,4 @@
-import { ArrowRight, ArrowUpRight, BookOpen, ChartNoAxesCombined, Database, FlaskConical, History, Layers3 } from "lucide-react"
+import { ArrowRight, ArrowUpRight, BookOpen, CalendarDays, ChartCandlestick, ChartNoAxesCombined, Database, Filter, FlaskConical, History, Layers3 } from "lucide-react"
 import { useState } from "react"
 import { Empty, Fold, Loading, Notice } from "./shared"
 import { Badge } from "./ui/badge"
@@ -7,12 +7,14 @@ import { Card } from "./ui/card"
 import { routeTo } from "@/lib/radar"
 import { artifactPath, artifactUrl, useLab, type Artifact, type Catalog, type Integrity, type Phase } from "@/lib/research-lab"
 import { Backtesting } from "./research-lab-backtesting"
+import { Phase4Milestones, Phase4Readiness, Phase4Research } from "./phase4-research"
 import { DataIntegrity, Gate, IntegrityStats, MultiTimeframe } from "./research-lab-integrity"
 import { count, Heading, labTo, Markdown, Picker, preferredMetrics, SimpleTable, StatusBadge, TableExplorer } from "./research-lab-shared"
 
 const tabs = [
-  ["overview", "Research Overview", FlaskConical], ["experiments", "Strategy Experiments", Layers3],
-  ["backtesting", "Backtesting Results", ChartNoAxesCombined], ["integrity", "Data Integrity", Database],
+  ["overview", "Research Overview", FlaskConical], ["selection", "Stock Selection", Filter], ["comparison", "Strategy Comparison", Layers3],
+  ["annual", "Annual Results", CalendarDays], ["trade-review", "Trade Visual Review", ChartCandlestick],
+  ["integrity", "Data Integrity", Database], ["experiments", "Strategy Experiments", Layers3], ["backtesting", "Backtesting Results", ChartNoAxesCombined],
   ["timeframes", "Multi-Timeframe Analysis", ChartNoAxesCombined], ["history", "Research History", History],
 ] as const
 
@@ -39,6 +41,9 @@ export default function ResearchLab({ section, focus, dark }: { section?: string
       {active === "experiments" && <Experiments catalog={data} focus={focus} />}
       {active === "backtesting" && <Backtesting catalog={data} dark={dark} />}
       {active === "history" && <HistoryPanel catalog={data} focus={focus} />}
+      {(active === "selection" || active === "comparison" || active === "annual" || active === "trade-review") &&
+        <Phase4Research key={`${active}/${focus ?? ""}`} view={active} focus={focus} dark={dark} />}
+      {active === "integrity" && <Phase4Readiness />}
       {(active === "integrity" || active === "timeframes") && audit.pending && <Loading label="Loading Stage 1 archive audit" />}
       {(active === "integrity" || active === "timeframes") && audit.data && !integrity && <Card className="research-panel"><Empty title="Stage 1 artifacts are unavailable">
         The local archive reports can be added separately. The documented milestones remain in <a className="text-link" href={labTo("history", "3.4B.3A")}>Research History</a>.
@@ -55,21 +60,38 @@ function Overview({ catalog, integrity, stageTests }: { catalog: Catalog; integr
   return <>
     <div className="lab-overview-hero">
       <div className="lab-hero-main">
-        <div className="lab-overline"><FlaskConical size={16} aria-hidden /> Research Overview</div>
-        <h2>Historical research archive</h2>
-        <p>Review the evidence behind Range Radar’s historical strategies, from the original execution pilots to the Stage 1 SIP audit.</p>
+        <div className="lab-overline"><FlaskConical size={16} aria-hidden /> Phase 4 · Foundation and data readiness</div>
+        <h2>Dynamic stock selection</h2>
+        <p>Research repeatable support bounces and low recoveries in liquid US-listed common stocks, with eligibility measured as of each historical session.</p>
         <div className="research-actions">
-          <Button size="sm" asChild><a href={labTo("experiments")}>Explore experiments <ArrowRight size={15} /></a></Button>
-          <Button size="sm" variant="outline" asChild><a href={labTo("history")}>Research timeline</a></Button>
+          <Button size="sm" asChild><a href={labTo("selection")}>Explore stock selection <ArrowRight size={15} /></a></Button>
+          <Button size="sm" variant="outline" asChild><a href={labTo("history", "4.0")}>Read the protocol</a></Button>
         </div>
       </div>
       <aside className="lab-hero-status" aria-label="Archive status">
-        <p>Latest milestone</p>
-        <strong>Stage 1 integrity resolution</strong>
-        {integrity?.restricted ? <StatusBadge status="restricted" /> : <span className="research-note">{integrity?.passed ? "Archive verified" : integrity ? "See the saved audit" : "Local audit unavailable"}</span>}
+        <p>Current checkpoint</p>
+        <strong>Phase 4.1 readiness</strong>
+        <StatusBadge status="readiness" />
+        <span className="research-note">2016 pilot awaiting approval · broad daily coverage incomplete</span>
         <div className="lab-hero-counts"><span><b>{count(catalog.phases.length)}</b> milestones</span><span><b>{count(archiveCount)}</b> local artifacts</span></div>
       </aside>
     </div>
+    <div className="research-overview-columns">
+      <Card className="research-panel">
+        <Heading title="Trading rules under review" />
+        <ul className="lab-list"><li>US-listed common stocks, including qualifying names outside the S&amp;P 500 and eligible former listings. Prior 20 completed sessions must average above 2 million as-traded shares.</li>
+          <li>Compare range support bounce, 52-day low recovery and 52-week low recovery. Test direct and completed-candle-confirmed entry.</li>
+          <li>Volatility stops and targets buffered inside resistance. Require at least 1.5R after costs and hold until a protective, target or documented terminal exit.</li></ul>
+        <a className="text-link" href={labTo("comparison")}>Compare strategies and risk rules <ArrowRight size={14} className="lab-inline" /></a>
+      </Card>
+      <Card className="research-panel"><Heading title="Research calendar" />
+        <SimpleTable title="Research calendar" headers={["Dates", "Use"]} rows={[
+          ["2015", "Warm-up data · earlier tail needed where strict full history requires it"], ["2016–2020", "Exploratory training"],
+          ["2021–2022", "Previously examined validation"], ["2023–2025", "Locked final holdout"],
+        ]} />
+      </Card>
+    </div>
+    <Phase4Milestones />
     {integrity && <><Gate data={integrity} /><IntegrityStats data={integrity} tests={stageTests} /></>}
     <div className="research-overview-columns">
       <Card className="research-panel">
@@ -102,7 +124,7 @@ function Verification({ rows }: { rows: Catalog["verification"] }) {
 }
 
 function Experiments({ catalog, focus }: { catalog: Catalog; focus?: string }) {
-  const experiments = catalog.phases.filter(phase => phase.id.startsWith("3.3") || phase.id.startsWith("3.4A"))
+  const experiments = catalog.phases.filter(phase => /^(3\.3|3\.4A|3\.5)/.test(phase.id))
   const phase = experiments.find(item => item.id === focus) ?? experiments.find(item => item.id === "3.4A.2") ?? experiments[0]
   return <>
     <div className="lab-section-heading"><Heading title="Strategy experiments" detail="Compare the saved studies, including arms that failed, were rejected or could not be scored." />
@@ -133,6 +155,7 @@ function HistoryPanel({ catalog, focus }: { catalog: Catalog; focus?: string }) 
         <Card className="research-panel">
           <Heading title="Open decisions" />
           <ul className="lab-list">
+            <li>Approve a historical daily data source and the Phase 4 protocol before authorizing the 2016 pilot.</li>
             <li>Resolve the remaining SIP gaps and cash-action discrepancies before broad intraday replay or expansion.</li>
             <li>Document complete-input criteria and outcome bounds before any restricted price-only study.</li>
             <li>Keep the 2023–2025 holdout reserved.</li>
@@ -157,6 +180,7 @@ function PhaseEvidence({ phase, showConfigurations = false }: { phase: Phase; sh
   return <div className="lab-stack">
     <Card className="research-panel">
       <div className="lab-split"><Heading title={phase.title} detail={`Phase ${phase.id} · ${phase.date}`} /><StatusBadge status={phase.status} /></div>
+      {phase.summary_only && <Notice><strong>Summary-only evidence.</strong> Tracked aggregate results are available. Complete source artifacts and input verification are unavailable in this bundle.</Notice>}
       <dl className="lab-phase-summary"><div><dt>Research question</dt><dd>{phase.question}</dd></div><div><dt>Recorded conclusion</dt><dd>{phase.conclusion}</dd></div></dl>
       {reports.length > 0 && <Picker label="Research report" options={views} value={view} change={setView} />}
       {selected.pending && <Loading label="Loading the saved report" />}
