@@ -2,13 +2,17 @@
 
 ## Research workspace checkpoint — December 6, 2026
 
+**Implementation checkpoint.** Commit `96ec84d` on `main` completes the Research workspace consolidation. The [next-day handoff](tomorrow.md) records verification, the missing evidence and the active gates.
+
 **Current application.** Research is now one main navigation entry with five views. Overview presents the objective, active daily-data verification, three strategy plans and the research roadmap. Data brings together daily coverage, the stock-selection funnel and the restricted Alpaca SIP audit. Experiments groups planned, published and archived studies by strategy. Results defaults to annual summaries and includes the searchable trade explorer, fullscreen charts and advanced analysis. Journal links the evidence, decisions and original reports. Previous Research Lab and Backtesting URLs remain compatible. The US and India scanner, Stock Analysis, Watchlist, Trade Simulator and Learn retain their existing routes.
 
 **Evidence.** The workspace connects the saved phase catalog, approved receipt loader and read-only legacy SQLite index. All 25 saved catalog milestones could open their documented evidence. The local SQLite index passed `quick_check` and contains 90,261 trade-decision records and 20 reviewed charts. The 34 displayed historical annual configuration/year rows reconciled to the original exports. All 34 also reconciled to their scored trade rows. The annual archive uses signal-year cohorts. Future approved Phase 4 receipts keep entry-year and calendar-year accounting separate. The workspace labels absent metrics and summary-only evidence explicitly.
 
-**Open gates.** There are zero approved Phase 4 outcome receipts in this checkout. The 30-stock free-provider check has no approved local artifact, so its counts and discrepancies are unavailable in the workspace. Historical identity, as-traded volume, whole-universe coverage and data-usage rights still block the 2016 broad-US pilot. Alpaca Stage 1 remains failed and restricted to complete-input, price-only exploratory use. The 2023–2025 holdout remains locked. No new study, market-data purchase or download occurred.
+**Provider evaluation.** The 30-stock comparison of Kibot, Yahoo Finance, Alpaca, Market History and EODHD was reported in the conversation. The original vendor responses, reproducible overlap outputs and an approval receipt for the evaluation could not be located in the local research records. Its aggregate numbers remain unavailable in the workspace. The saved [Phase 4.1 readiness report](docs/phase4_data_readiness.md) covers a separate archive audit.
 
-**Verification.** The production TypeScript/Vite build passed. All 161 Python tests and 32 Playwright cases passed. The browser matrix ran 16 scenarios each on desktop Chromium and mobile emulation, and exercised legacy deep links, source-backed summaries, evidence filters, charts and the holdout lock. Navigation and screenshots used read-only local research endpoints.
+**Open gates.** There are zero approved Phase 4 outcome receipts in this checkout. Historical identity, as-traded volume, whole-universe coverage and data-usage rights still block the 2016 broad-US pilot. Alpaca Stage 1 remains failed and restricted to complete-input, price-only exploratory use. The 2023–2025 holdout remains locked. The end-of-day checkpoint used the existing records.
+
+**Verification.** The production TypeScript/Vite build passed. All 161 Python tests and 32 Playwright cases passed. The browser matrix ran 16 scenarios each on desktop Chromium and mobile emulation. Separately, 20 legacy routes were verified. Navigation and screenshots used read-only local research endpoints.
 
 [Research workspace screenshots](artifacts/research-workspace/INDEX.md) · [Architecture](docs/architecture.md#research-workspace) · [Approved result format](docs/phase4_publication.md)
 
