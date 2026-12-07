@@ -2,6 +2,8 @@
 
 ## December 6 2026
 
+- Consolidated Backtesting and Research Lab into one Research workspace with Overview, Data, Experiments, Results and Journal. Preserved earlier URLs, chart and report access, separate accounting bases, and existing research gates.
+
 - Added the Phase 4 Research Lab views for point-in-time stock selection, strategy comparisons, annual cohorts and visual trade review. Backtesting shares the annual view. The read-only publication API loads approved training and previously examined validation receipts, preserves missing metrics and keeps the final holdout locked. Historical Phase 3.5 results display their summary-only evidence status when input bundles are missing.
 - Documented the draft Phase 4 protocol and daily data-readiness assessment. The saved US files cover a selected historical sample and lack sufficient early warm-up for the 252-session strategy. Provider acquisition and scored 2016 research both require approval. The failed SIP integrity gate and previous studies remain in place.
 

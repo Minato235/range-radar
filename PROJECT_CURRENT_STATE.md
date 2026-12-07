@@ -1,5 +1,19 @@
 # Range Radar — current project state
 
+## Research workspace checkpoint — December 6, 2026
+
+**Current application.** Research is now one main navigation entry with five views. Overview presents the objective, active daily-data verification, three strategy plans and the research roadmap. Data brings together daily coverage, the stock-selection funnel and the restricted Alpaca SIP audit. Experiments groups planned, published and archived studies by strategy. Results defaults to annual summaries and includes the searchable trade explorer, fullscreen charts and advanced analysis. Journal links the evidence, decisions and original reports. Previous Research Lab and Backtesting URLs remain compatible. The US and India scanner, Stock Analysis, Watchlist, Trade Simulator and Learn retain their existing routes.
+
+**Evidence.** The workspace connects the saved phase catalog, approved receipt loader and read-only legacy SQLite index. All 25 saved catalog milestones could open their documented evidence. The local SQLite index passed `quick_check` and contains 90,261 trade-decision records and 20 reviewed charts. The 34 displayed historical annual configuration/year rows reconciled to the original exports. All 34 also reconciled to their scored trade rows. The annual archive uses signal-year cohorts. Future approved Phase 4 receipts keep entry-year and calendar-year accounting separate. The workspace labels absent metrics and summary-only evidence explicitly.
+
+**Open gates.** There are zero approved Phase 4 outcome receipts in this checkout. The 30-stock free-provider check has no approved local artifact, so its counts and discrepancies are unavailable in the workspace. Historical identity, as-traded volume, whole-universe coverage and data-usage rights still block the 2016 broad-US pilot. Alpaca Stage 1 remains failed and restricted to complete-input, price-only exploratory use. The 2023–2025 holdout remains locked. No new study, market-data purchase or download occurred.
+
+**Verification.** The production TypeScript/Vite build passed. All 161 Python tests and 32 Playwright cases passed. The browser matrix ran 16 scenarios each on desktop Chromium and mobile emulation, and exercised legacy deep links, source-backed summaries, evidence filters, charts and the holdout lock. Navigation and screenshots used read-only local research endpoints.
+
+[Research workspace screenshots](artifacts/research-workspace/INDEX.md) · [Architecture](docs/architecture.md#research-workspace) · [Approved result format](docs/phase4_publication.md)
+
+The following Phase 4 and pre-Phase 4 sections describe earlier snapshots.
+
 ## Phase 4.0 and 4.1 checkpoint — December 6, 2026
 
 **Current objective.** Test reproducible range support bounce, 52-day low recovery and 52-week low recovery across dynamically eligible US-listed common stocks. Use the preceding 20 completed sessions and an average strictly above 2 million as-traded shares. Historical listings, including reliably identified delistings, define the universe. The live US and India scanner universes remain separate from this research.

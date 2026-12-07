@@ -1,39 +1,57 @@
 import { expect, test } from "@playwright/test"
 
-test("opens all Research Lab tabs and reports the saved archive gate and verification receipt", async ({ page }) => {
+test("consolidates Research navigation and retains the saved archive gates on both layouts", async ({ page }) => {
+  const sideEffects: string[] = []
+  page.on("request", request => {
+    const pathname = new URL(request.url()).pathname
+    if (pathname.startsWith("/api/") && (request.method() !== "GET" || /\/(fetch|download|replay|scan)(\/|$)/.test(pathname))) {
+      sideEffects.push(request.method() + " " + pathname)
+    }
+  })
   await page.goto("/#/research-lab")
-  await expect(page.getByRole("heading", { name: "Research Lab", exact: true })).toBeVisible()
-  const nav = page.getByRole("navigation", { name: "Research Lab sections" })
-  await expect(nav.getByRole("link")).toHaveText([
-    "Research Overview", "Stock Selection", "Strategy Comparison", "Annual Results", "Trade Visual Review", "Data Integrity",
-    "Strategy Experiments", "Backtesting Results", "Multi-Timeframe Analysis", "Research History",
-  ])
-  await expect(page.getByText("1,791", { exact: true })).toBeVisible()
-  await expect(page.getByText("Stage 1 integrity gate failed", { exact: true })).toBeVisible()
-  await expect(page.getByRole("table", { name: "Verification results" }).getByText("42", { exact: true })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Research", exact: true })).toBeVisible()
+  const main = page.getByRole("navigation", { name: "Main navigation" })
+  await expect(main.getByRole("link")).toHaveText(["Overview", "Market Scanner", "Stock Analysis", "Watchlist", "Trade Simulator", "Learn", "Research"])
+  expect(await main.evaluate(nav => {
+    const active = nav.querySelector('[aria-current="page"]')?.getBoundingClientRect()
+    return Boolean(active && active.right <= nav.getBoundingClientRect().right + 1)
+  })).toBe(true)
+  const nav = page.getByRole("navigation", { name: "Research sections" })
+  await expect(nav.getByRole("link")).toHaveText(["Overview", "Data", "Experiments", "Results", "Journal"])
+  await expect(page.getByText("2016 broad US pilot blocked", { exact: true })).toBeVisible()
 
-  await nav.getByRole("link", { name: "Data Integrity" }).click()
+  await nav.getByRole("link", { name: "Data", exact: true }).click()
+  await expect(page.getByText("The 30-stock evaluation has no approved local receipt.", { exact: false })).toBeVisible()
+  await page.getByRole("link", { name: "Intraday integrity", exact: true }).click()
+  await expect(page.getByText("Stage 1 integrity gate failed", { exact: true })).toBeVisible()
+  await expect(page.getByText("1,791", { exact: true })).toBeVisible()
   await page.getByRole("button", { name: "TEST 2021 99.0000%" }).click()
   await expect(page.getByText("891 of 900 scheduled minutes · 9 unexplained · 0 empty sessions")).toBeVisible()
   await page.getByRole("button", { name: "Recorded gate failures" }).click()
   await expect(page.getByText("Synthetic missing minute.")).toBeVisible()
 
-  await nav.getByRole("link", { name: "Multi-Timeframe Analysis" }).click()
+  await page.getByRole("link", { name: "Multi-timeframe eligibility" }).click()
   await expect(page.getByText("24", { exact: true }).first()).toBeVisible()
   await page.getByLabel("Required prior sessions").selectOption("40")
   await expect(page.getByText("23", { exact: true }).first()).toBeVisible()
   await expect(page.getByText("An accepted entry stays in its ledger", { exact: false })).toBeVisible()
+
+  await nav.getByRole("link", { name: "Experiments" }).click()
+  await expect(page.getByRole("link", { name: /Synthetic range fixture/ })).toBeVisible()
+  await nav.getByRole("link", { name: "Journal" }).click()
+  await expect(page.getByRole("table", { name: "Verification results" }).getByText("42", { exact: true })).toBeVisible()
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
   expect(overflow).toBeLessThanOrEqual(1)
+  expect(sideEffects).toEqual([])
 })
 
-test("publishes approved selection, annual and trade evidence while keeping the holdout locked", async ({ page }) => {
+test("publishes approved selection, annual and trade evidence while keeping legacy links and the holdout lock", async ({ page }) => {
   await page.goto("/#/research-lab/selection")
   await expect(page.getByRole("table", { name: "Selection decisions", exact: true }).getByText("Fixture accepted")).toBeVisible()
   await page.getByLabel("Eligibility status").selectOption("rejected")
   await expect(page.getByRole("table", { name: "Selection decisions", exact: true }).getByText("Volume at gate")).toBeVisible()
   await expect(page.getByText("Fixture accepted")).toHaveCount(0)
-  await page.getByRole("link", { name: "Trade Visual Review", exact: true }).click()
+  await page.goto("/#/research-lab/trade-review/synthetic-range")
   await page.getByRole("button", { name: "Review DEMO.A 2016-12-29" }).click()
   await expect(page.getByRole("heading", { name: "DEMO.A trade review" })).toBeVisible()
   await expect(page.locator('[aria-label="DEMO.A historical trade chart"] .candlesticklayer, [aria-label="DEMO.A historical trade chart"] .boxlayer')).toBeVisible()
@@ -42,7 +60,7 @@ test("publishes approved selection, annual and trade evidence while keeping the 
   await page.goto("/#/backtesting/annual")
   const results = page.getByRole("table", { name: "Annual results by accounting basis" })
   await expect(results.getByRole("row", { name: "Winning trades 1 0" })).toBeVisible()
-  await expect(results.getByRole("row", { name: "Maximum drawdown Unavailable Unavailable" })).toBeVisible()
+  await expect(results.getByRole("row", { name: /Maximum drawdown/ })).toHaveCount(0)
   await page.getByLabel("Research year").selectOption("2017")
   await expect(results.getByRole("row", { name: "Winning trades Unavailable 1" })).toBeVisible()
   await page.getByLabel("Research year").selectOption("2023")
@@ -63,8 +81,10 @@ test("filters archived experiments and opens original reports and modeled-perfor
   const table = page.getByRole("table", { name: "Range integrity configurations" })
   await expect(table.getByText("—", { exact: true })).toBeVisible()
   await expect(table.getByText("50.0%", { exact: true })).toBeVisible()
+  await page.getByRole("link", { name: "Research Archive", exact: true }).click()
+  await expect(page.getByRole("link", { name: /Breakout retest/ }).first()).toBeVisible()
 
-  await page.getByRole("link", { name: "Backtesting Results" }).click()
+  await page.goto("/#/research-lab/backtesting")
   await expect(page.getByText("3 scored trades")).toBeVisible()
   await expect(page.locator('[aria-label="Cumulative realized R chart"] .scatterlayer')).toBeVisible()
   await page.getByLabel("Chart", { exact: true }).selectOption("drawdown_r")
@@ -72,8 +92,48 @@ test("filters archived experiments and opens original reports and modeled-perfor
   await page.getByLabel("Chart", { exact: true }).selectOption("returns")
   await expect(page.locator('[aria-label="Realized R distribution chart"] .barlayer')).toBeVisible()
 
-  await page.getByRole("link", { name: "Research History" }).click()
-  await page.getByRole("link", { name: "3.2B Historical data pilot" }).click()
+  await page.getByRole("link", { name: "Journal", exact: true }).click()
+  await page.getByRole("link", { name: /Historical data pilot/ }).click()
   await expect(page.getByRole("heading", { name: "Historical data pilot", exact: true })).toBeVisible()
   await expect(page.getByRole("heading", { name: "Gate for a full historical dataset" })).toBeVisible()
+})
+
+test("keeps annual cohorts, provenanced metrics and trade filters scoped as the user navigates", async ({ page }) => {
+  await page.goto("/#/research/results")
+  await page.getByLabel("Experiment", { exact: true }).selectOption("3.4A.2")
+  const historical = page.getByRole("table", { name: "Historical annual results" })
+  await expect(historical.getByRole("row", { name: "Signals 5", exact: true })).toBeVisible()
+  await expect(historical.getByRole("row", { name: "Winning trades 1", exact: true })).toBeVisible()
+  await expect(historical.getByRole("row", { name: "Transaction costs Unavailable", exact: true })).toBeVisible()
+  await expect(page.getByRole("link", { name: "Reconciled scored trade rows" })).toHaveAttribute("href", /range-integrity-trades\.csv$/)
+  await page.getByLabel("Research phase").selectOption("phase4")
+  const approved = page.getByRole("table", { name: "Annual results by accounting basis" })
+  await expect(approved.getByRole("row", { name: "Winning trades 1 0" })).toBeVisible()
+  await page.getByLabel("Stock for trade review").fill("FAIL")
+  await page.getByLabel("Trade outcome").selectOption("rejected")
+  await page.getByRole("link", { name: "Inspect trades with these filters" }).click()
+  await expect(page.getByRole("table", { name: "Selection decisions" }).getByText("Volume at gate")).toBeVisible()
+  await expect(page.getByLabel("Stock", { exact: true })).toHaveValue("FAIL")
+  await page.getByRole("link", { name: "Annual summary" }).click()
+  await expect(page.getByLabel("Trade outcome")).toHaveValue("rejected")
+
+  let resultLoads = 0
+  page.on("request", request => {
+    if (new URL(request.url()).pathname.endsWith("/annual")) resultLoads++
+  })
+  await expect(approved).toBeVisible()
+  await page.getByLabel("Research year").selectOption("2025")
+  await expect(page.getByText("2025 final holdout is locked.")).toBeVisible()
+  await expect(approved).toHaveCount(0)
+  expect(resultLoads).toBeLessThanOrEqual(1)
+  await page.getByLabel("Research phase").selectOption("historical")
+  await page.getByLabel("Research year").selectOption("2020")
+  await page.getByRole("link", { name: "Trade explorer", exact: true }).click()
+  await page.getByLabel("Symbol", { exact: true }).fill("BMY")
+  await page.getByLabel("Outcome", { exact: true }).selectOption("skipped")
+  await page.getByRole("button", { name: "Search records" }).click()
+  await expect(page.getByText("1 matching records")).toBeVisible()
+  await page.getByRole("link", { name: "Annual summary" }).click()
+  await expect(page.getByLabel("Stock for trade review")).toHaveValue("BMY")
+  await expect(page.getByLabel("Trade outcome")).toHaveValue("skipped")
 })

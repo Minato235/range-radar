@@ -60,6 +60,7 @@ class Annual(Record):
     breakeven: Count | None = None
     unresolved: Count | None = None
     win_rate: Rate | None = None
+    mean_r: FiniteFloat | None = None
     expectancy_r: FiniteFloat | None = None
     expectancy_cash: FiniteFloat | None = None
     profit_factor: FiniteFloat | None = None
@@ -179,6 +180,10 @@ class Result(Record):
     execution_assumptions: list[Text] = Field(min_length=1)
     limitations: list[Text] = Field(min_length=1)
     verification: Literal["reported", "reconciled", "summary_only"]
+    question: Text | None = None
+    hypothesis: Text | None = None
+    conclusion: Text | None = None
+    next_step: Text | None = None
     annual: list[Annual] = Field(default_factory=list)
     funnel: list[Funnel] = Field(default_factory=list)
     selection: list[Selection] = Field(default_factory=list)
@@ -236,6 +241,14 @@ def approved_results(root: Path, identifier: str | None = None):
     return accepted, rejected + len(duplicates)
 
 
+def phase4_catalog(root: Path):
+    receipts, rejected = approved_results(root)
+    return {"experiments": [
+        result.model_dump(exclude={"approved", "selection", "funnel", "trades"})
+        for result in receipts.values()
+    ], "rejected_receipts": rejected}
+
+
 def phase4_router(root: Path):
     router = APIRouter(prefix="/phase-4")
 
@@ -247,11 +260,7 @@ def phase4_router(root: Path):
 
     @router.get("")
     def catalog():
-        receipts, rejected = approved_results(root)
-        return {"experiments": [
-            result.model_dump(exclude={"approved", "selection", "funnel", "trades"})
-            for result in receipts.values()
-        ], "rejected_receipts": rejected}
+        return phase4_catalog(root)
 
     @router.get("/{identifier}/annual")
     def annual(identifier: Identifier, year: Annotated[int, Query(ge=2016, le=2025)]):
@@ -270,10 +279,24 @@ def phase4_router(root: Path):
 
     @router.get("/{identifier}/trades")
     def trades(identifier: Identifier, year: Annotated[int, Query(ge=2016, le=2025)],
-               symbol: Annotated[str, Query(max_length=24)] = "", page: Annotated[int, Query(ge=1)] = 1):
+               symbol: Annotated[str, Query(max_length=24)] = "",
+               outcome: Literal["", "win", "loss", "flat", "unresolved"] = "",
+               sort: Literal["entry_date", "symbol", "status", "exit_reason"] | None = None,
+               direction: Literal["asc", "desc"] = "asc",
+               page: Annotated[int, Query(ge=1)] = 1):
         symbol = symbol.strip().upper()
+
+        def matches_outcome(row):
+            if not outcome:
+                return True
+            if row.status == "unresolved":
+                return outcome == "unresolved"
+            return {"win": row.net_pnl > 0, "loss": row.net_pnl < 0, "flat": row.net_pnl == 0}.get(outcome, False)
+
         rows = [row for row in find(identifier).trades if row.entry_date.year == year
-                and (not symbol or row.symbol.upper() == symbol)]
+                and (not symbol or row.symbol.upper() == symbol) and matches_outcome(row)]
+        if sort:
+            rows.sort(key=lambda row: (getattr(row, sort), row.id), reverse=direction == "desc")
         return {"rows": [row.model_dump(include={"id", "security_id", "symbol", "entry_date", "status", "exit_reason"})
                          for row in rows[(page - 1) * 25:page * 25]], "total": len(rows)}
 

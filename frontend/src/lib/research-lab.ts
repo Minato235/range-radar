@@ -1,14 +1,37 @@
 import { useEffect, useState } from "react"
 import { errorMessage, request } from "@/lib/radar"
 import type { Verification } from "@/lib/research"
+import type { StrategyKey } from "@/lib/research-workspace"
 
 export type Artifact = { id: string; label: string; type: string; bytes: number }
 export type Status = "engineering" | "pilot" | "exploratory" | "inconclusive" | "rejected" | "blocked" | "restricted" | "readiness"
 export type Phase = {
   id: string; title: string; date: string; status: Status; question: string; conclusion: string
   files: Artifact[]; configurations: string | null; summary_only: boolean
+  strategy: string | null; period: string | null; annual_source: string | null
+  dataset: string | null; method: string | null
 }
 export type Catalog = { phases: Phase[]; verification: (Verification & { scope?: string })[]; series: string[] }
+export type Experiment = {
+  schema_version: 1; experiment_id: string; title: string; strategy_version: string
+  configuration: { strategy: StrategyKey; entry: string; stop_atr: number | null; target_buffer: string | null; planned_r: number | null; details: string }
+  manifest: { id: string; source: string; sha256: string; coverage: string }
+  period: { partition: "training" | "validation"; start: string; end: string }
+  execution_assumptions: string[]; limitations: string[]; verification: "reported" | "reconciled" | "summary_only"; annual: Annual[]
+  question: string | null; hypothesis: string | null; conclusion: string | null; next_step: string | null
+}
+export const annualMetrics = {
+  stocks_scanned: "Stocks evaluated", eligible_stocks: "Qualifying stocks", signals: "Signals", executed: "Executed trades",
+  wins: "Winning trades", losses: "Losing trades", breakeven: "Breakeven trades", unresolved: "Unresolved positions",
+  scored: "Scored trades", win_rate: "Win rate", mean_r: "Mean realized R", expectancy_r: "Net expectancy in R",
+  expectancy_cash: "Net expectancy per trade", profit_factor: "Profit factor", mean_holding_sessions: "Mean holding sessions", costs: "Transaction costs",
+  midyear_open_positions: "Positions carried across a year boundary", exposure: "Exposure", max_drawdown: "Maximum drawdown",
+  capital_utilization: "Capital utilization",
+} as const
+export type AnnualMetrics = Partial<Record<keyof typeof annualMetrics, number | null>>
+export type Annual = AnnualMetrics & { year: number; basis: "entry_cohort" | "calendar_realized"; portfolio_model: string | null; opportunity_cost: string | null }
+export type Publication = { experiments: Experiment[]; rejected_receipts: number }
+export type Workspace = Catalog & Publication
 export type Row = Record<string, string | null>
 export type TableData = { columns: string[]; rows: Row[]; total: number; options: Record<string, string[]> }
 export type Dividends = {

@@ -4,7 +4,7 @@ import { Empty, Loading, Notice } from "./shared"
 import { Button } from "./ui/button"
 import { Card } from "./ui/card"
 import { Input } from "./ui/input"
-import { routeTo } from "@/lib/radar"
+import { historicalLink } from "@/lib/research-workspace"
 import { number, tableKey, useLab, type Catalog, type TableData, type TradeSeries } from "@/lib/research-lab"
 import { baseLayout, count, formatCell, Heading, human, percent, Picker, Plot, SimpleTable } from "./research-lab-shared"
 
@@ -36,9 +36,9 @@ export function Backtesting({ catalog, dark }: { catalog: Catalog; dark: boolean
     <Card className="research-panel">
       <Heading title="Trade records and visual reviews" detail="Open the existing dated trade explorer or inspect the reviewed BMY and SLB cases." />
       <div className="research-actions">
-        <Button asChild variant="outline" size="sm"><a href={routeTo("backtesting", "trades")}>Trade explorer <ArrowUpRight size={14} /></a></Button>
-        <Button asChild variant="outline" size="sm"><a href={routeTo("backtesting", "visual")}>Reviewed trade charts <ArrowUpRight size={14} /></a></Button>
-        <Button asChild variant="outline" size="sm"><a href={routeTo("backtesting", "risk")}>Risk and reliability <ArrowUpRight size={14} /></a></Button>
+        <Button asChild variant="outline" size="sm"><a href={historicalLink("trades")}>Trade explorer <ArrowUpRight size={14} /></a></Button>
+        <Button asChild variant="outline" size="sm"><a href={historicalLink("visual")}>Reviewed trade charts <ArrowUpRight size={14} /></a></Button>
+        <Button asChild variant="outline" size="sm"><a href={historicalLink("risk")}>Risk and reliability <ArrowUpRight size={14} /></a></Button>
       </div>
     </Card>
   </>

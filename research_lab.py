@@ -4,7 +4,7 @@ from collections import defaultdict
 import csv
 from dataclasses import dataclass
 import json
-from math import isfinite
+from math import isclose, isfinite
 from pathlib import Path
 import re
 from typing import Annotated
@@ -12,7 +12,7 @@ from typing import Annotated
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import FileResponse
 
-from research.publication import phase4_router
+from research.publication import phase4_catalog, phase4_router
 
 ROOT = Path(__file__).resolve().parent
 ARTIFACTS = ROOT / "artifacts"
@@ -165,6 +165,119 @@ SERIES = {
     "reversal": ("support-reversal-trades.csv", {"arm": "baseline"}),
 }
 
+# Periods describe inputs actually used by the recorded work, not its publication date.
+EXPERIMENTS = {
+    "3.2B": ("data", "Bounded historical sample"),
+    "3.3A": ("range_bounce", "Synthetic and bounded historical pilot"),
+    "3.3A.1": ("range_bounce", "2016–2020 training"),
+    "3.3B": ("direct_breakout", "2016–2020 training"),
+    "3.3C": ("breakout_retest", "2016–2020 training"),
+    "3.3D": ("range_bounce", "2016–2020 training"),
+    "3.3D.1": ("range_bounce", "2016–2020 training"),
+    "3.4A": ("range_bounce", "2016–2020 training"),
+    "3.4A.1": ("range_bounce", "2016–2020 training"),
+    "3.4A.2": ("range_bounce", "2016–2020 training"),
+    "3.4A.3": ("range_bounce", "2021–2022 validation"),
+    "3.4A.4": ("range_bounce", "2016–2020 training and reused 2021–2022 validation"),
+    "3.4B.1": ("data", "Bounded intraday feasibility pilot"),
+    "3.4B.2": ("data", "Bounded historical SIP sample"),
+    "3.4B.3": ("data", "2016–2022 and archived warm-up"),
+    "3.4B.3A": ("data", "2016–2022 archive audit"),
+    "3.5A": ("range_bounce", "2016–2020 Nifty 50 training"),
+    "3.5B": ("range_bounce", "2016–2020 US and India training"),
+    "4.1": ("data", "2015 warm-up, 2016–2020 training, previously examined 2021–2022"),
+}
+
+# Concise methods indexed beside the existing reports and preregistrations.
+EXPERIMENT_METHODS = {
+    "3.2B": ("Selected active, renamed and former US listings, plus SPY.", "Check ticker identity, adjusted price basis and returned coverage in bounded Yahoo windows."),
+    "3.3A": ("Synthetic execution cases and a six-security pilot inventory with no retained training bars.", "Check 40- and 60-session formations, six independent holding caps and the existing next-open execution controls."),
+    "3.3A.1": ("Ten continuing US equities and SPY, with 106 observed warm-up sessions per stream.", "Apply the legacy range and support-integrity gates on completed daily bars. Use next-open entry and six independent holding caps."),
+    "3.3B": ("The original ten-equity Yahoo snapshot with SPY reported separately.", "Require a completed resistance breakout. Recheck a capped next-open entry under three cost scenarios."),
+    "3.3C": ("The original ten-equity Yahoo snapshot with SPY reported separately.", "Require a confirmed breakout, a pullback and a recovery. Keep the next-open entry cap and compare six holding caps."),
+    "3.3D": ("Approved support, breakout and retest plans on the original ten-equity training snapshot.", "Compare next-open with one-session resting limits and test conservative alternatives for inferred intraday fills."),
+    "3.3D.1": ("Eligible support-bounce plans on the original ten-equity training snapshot.", "After a bearish candle, require a bullish close strictly above the preceding high. Keep the original entry and stop rules."),
+    "3.4A": ("Frozen 100-equity cohort anchored to archived IVV holdings, with a retrospective removal sample and SPY separate.", "Compare two formations, six holding caps, opening and resting-limit execution, cost scenarios and date-block uncertainty."),
+    "3.4A.1": ("The approved expanded ledger and saved training bars, with ten net winners and ten net losers drawn before inspection.", "Compare range age and touches, closing breaks, excursions and market or sector context at the 60-session, five-session opening reference."),
+    "3.4A.2": ("Approved expanded support-bounce plans and their digest-matched 2016–2020 bars.", "Compare eight frozen arms across formations, holding caps, execution and cost scenarios. Apply paired date blocks and Holm correction."),
+    "3.4A.3": ("Separate 2021–2022 saved validation snapshot and the frozen support-recovery rule.", "Test paired mean net R in a 60-session formation with a five-session cap and opening-only fills. Apply prespecified sample minimums."),
+    "3.4A.4": ("Approved baseline and recovery trades for training and previously examined validation.", "Assign market and stock direction and volatility at each signal close. Keep partitions separate."),
+    "3.4B.1": ("Bounded historical US minute-bar feasibility checks.", "Build session-anchored aggregates and assess whether an affordable consolidated source could support broader auditing."),
+    "3.4B.2": ("A bounded Alpaca SIP sample of minute data and listing or corporate-action cases.", "Request SIP explicitly and compare reconstructed sessions with reported daily bars."),
+    "3.4B.3": ("The existing Stage 1 Alpaca SIP archive for original equities and SPY.", "Check scheduled minute coverage, empty sessions and synchronized gaps before permitting expansion."),
+    "3.4B.3A": ("Stage 1 archive sessions, gap records and saved split or dividend reconciliation.", "Allow only complete-input exploratory price-only eligibility and retain unresolved outcomes when later data is interrupted."),
+    "3.5A": ("Frozen historical Nifty 50 training sample with a separate benchmark.", "Apply original support-bounce formation, risk and execution rules, with an India fee sensitivity."),
+    "3.5B": ("The saved US and India training cohorts and their benchmark histories.", "Compare market uptrend, resistance recency and both filters against the frozen baseline under two-market pass criteria."),
+    "4.1": ("Saved original and expanded Yahoo daily histories, previously examined validation, and the restricted Alpaca SIP archive.", "Verify referenced hashes, coverage, warm-up and price basis. Assess reference-data and rights requirements before acquisition."),
+}
+
+# These are distinct signal-year summaries. Their populations can overlap.
+ANNUAL_SOURCES = {
+    "3.4A": ("expanded-support-by-year.csv", "signal_year", "decisions", "average_realized_r", "net_expectancy"),
+    "3.4A.2": ("range-integrity-by-year.csv", "signal_year", "signals", "average_realized_r", "net_expectancy"),
+    "3.4A.4": ("market-regime-diagnosis/summary.csv", "group", None, "mean_r", "expectancy"),
+}
+ANNUAL_TRADES = {
+    "3.4A": "expanded-support-trades.csv",
+    "3.4A.2": "range-integrity-trades.csv",
+    "3.4A.4": "market-regime-diagnosis/trades.csv",
+}
+
+
+def finite_cell(row, name):
+    try:
+        value = float(row.get(name) or "")
+    except ValueError:
+        return None
+    return value if isfinite(value) else None
+
+
+def annual_scope(row, execution):
+    return row.get("arm", "baseline") == "baseline" and matches(row, {
+        "formation": "60", "cap": "5", "execution": execution, "scenario": "baseline",
+    })
+
+
+def historical_annual(path, phase, year, execution):
+    _, year_field, signal_field, mean_field, expectancy_field = ANNUAL_SOURCES[phase]
+    with path.open(encoding="utf-8-sig", newline="") as stream:
+        for row in csv.DictReader(stream):
+            if row.get(year_field) != str(year) or not annual_scope(row, execution):
+                continue
+            if phase == "3.4A.4" and (row.get("axis"), row.get("partition")) != (
+                "year", "training" if year <= 2020 else "validation",
+            ):
+                continue
+            result = {
+                "signals": finite_cell(row, signal_field), "executed": finite_cell(row, "fills"),
+                "scored": finite_cell(row, "scored_trades" if signal_field else "trades"),
+                "unresolved": finite_cell(row, "unscored"), "win_rate": finite_cell(row, "win_rate"),
+                "mean_r": finite_cell(row, mean_field), "expectancy_cash": finite_cell(row, expectancy_field),
+                "profit_factor": finite_cell(row, "profit_factor"),
+            }
+            if result["unresolved"] is None and result["executed"] is not None and result["scored"] is not None:
+                result["unresolved"] = result["executed"] - result["scored"]
+            return result
+    return None
+
+
+def annual_trade_details(path, metrics, year, execution):
+    """Use a trade export only when its scored population reconciles to the annual summary."""
+    with path.open(encoding="utf-8-sig", newline="") as stream:
+        rows = [row for row in csv.DictReader(stream) if annual_scope(row, execution)
+                and row.get("signal", "").startswith(f"{year}-") and row.get("scored", "True") == "True"]
+    pnl = [finite_cell(row, "net_pnl") for row in rows]
+    if len(rows) != metrics["scored"] or any(value is None for value in pnl):
+        return {}
+    wins = sum(value > 0 for value in pnl)
+    if pnl and (metrics["win_rate"] is None or metrics["expectancy_cash"] is None
+                or not isclose(wins / len(pnl), metrics["win_rate"], abs_tol=1e-10)
+                or not isclose(sum(pnl) / len(pnl), metrics["expectancy_cash"], abs_tol=1e-10)):
+        return {}
+    holding = [finite_cell(row, "holding_sessions") for row in rows]
+    return {"wins": wins, "losses": sum(value < 0 for value in pnl), "breakeven": sum(value == 0 for value in pnl),
+            "mean_holding_sessions": sum(holding) / len(holding) if holding and None not in holding else None}
+
 
 def document_sections(path):
     parts = re.split(r"^## (.+)\n", path.read_text(encoding="utf-8"), flags=re.MULTILINE)
@@ -294,9 +407,32 @@ def research_lab_router(artifacts=ARTIFACTS, docs=DOCS):
             phases.append({"id": phase.id, "title": phase.title, "date": phase.day, "status": phase.status,
                            "question": phase.question, "conclusion": phase.conclusion, "files": files,
                            "summary_only": summary_only,
+                           "strategy": EXPERIMENTS[phase.id][0] if phase.id in EXPERIMENTS else None,
+                           "period": EXPERIMENTS[phase.id][1] if phase.id in EXPERIMENTS else None,
+                           "dataset": EXPERIMENT_METHODS.get(phase.id, (None, None))[0],
+                           "method": EXPERIMENT_METHODS.get(phase.id, (None, None))[1],
+                           "annual_source": ANNUAL_SOURCES[phase.id][0] if phase.id in ANNUAL_SOURCES else None,
                            "configurations": phase.configurations if any(item["id"] == phase.configurations for item in files) else None})
         evidence = [row for name in VERIFICATION for row in (read_saved(artifacts / name, []) or [])]
         return {"phases": phases, "verification": evidence, "series": [key for key, (name, _) in SERIES.items() if (artifacts / name).is_file()]}
+
+    @router.get("/workspace")
+    def workspace():
+        return {**index(), **phase4_catalog(artifacts)}
+
+    @router.get("/annual/{phase}")
+    def annual(phase: str, year: Annotated[int, Query(ge=2016, le=2022)], execution: str = "opening"):
+        if phase not in ANNUAL_SOURCES or execution not in {"opening", "limit"}:
+            raise HTTPException(404, "Unknown annual research scope.")
+        source = ANNUAL_SOURCES[phase][0]
+        path = saved_path(source)
+        metrics = historical_annual(path, phase, year, execution) if path else None
+        details_file = ANNUAL_TRADES[phase]
+        details_path = saved_path(details_file)
+        details = annual_trade_details(details_path, metrics, year, execution) if metrics is not None and details_path else {}
+        if details:
+            metrics.update(details)
+        return {"source": source, "trade_source": details_file if details else None, "metrics": metrics}
 
     @router.get("/phase/{identifier}")
     def notes(identifier: str):

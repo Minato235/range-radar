@@ -8,12 +8,12 @@ import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { NumberTicker } from "@/components/ui/number-ticker"
 import { TooltipProvider } from "@/components/ui/tooltip"
+import { researchLocation } from "@/lib/research-workspace"
 import { currencyOf, errorMessage, jsonRequest, marketOf, request, routeTo, STATUSES, usePreference, useRoute, type Bootstrap, type MarketKey, type Docs, type Job, type Layers, type Member, type Rules, type Snapshot, type Source, type Status, type Theme } from "@/lib/radar"
 
 const Learn = lazy(() => import("@/components/learn"))
-const ResearchDashboard = lazy(() => import("@/components/research-dashboard"))
-const ResearchLab = lazy(() => import("@/components/research-lab"))
-const destinations = ["overview", "scanner", "stock", "watchlist", "simulator", "learn", "backtesting", "research-lab"]
+const ResearchWorkspace = lazy(() => import("@/components/research-workspace"))
+const destinations = ["overview", "scanner", "stock", "watchlist", "simulator", "learn"]
 
 export function App() {
   const [data, setData] = useState<Bootstrap | null>(null)
@@ -39,8 +39,9 @@ export function App() {
   const [statuses, setStatuses] = usePreference<Status[]>("statuses", ["Watch", "Wait"])
   const [split, setSplit] = usePreference("scanner-split", 55)
   const [refresh, setRefresh] = useState(false)
-  const [route, arg1, arg2] = useRoute()
-  const page = destinations.includes(route) ? route : "scanner"
+  const [route, arg1, arg2, arg3] = useRoute()
+  const research = researchLocation(route, arg1, arg2, arg3)
+  const page = research ? "research" : destinations.includes(route) ? route : "scanner"
   const dark = theme === "Dark" || (theme === "System" && systemDark)
   const busy = scanStarting || job?.state === "running"
 
@@ -241,13 +242,10 @@ export function App() {
               symbol={arg1} asOf={arg2} snapshotId={scanFor(arg1 || "")} setupRules={setupRules}
               currency={arg1 ? currencyOf(arg1) : data.market.currency} />}
             {page === "learn" && !docsError && <Suspense fallback={<Loading label="Loading documentation" />}><Learn docs={docs} documentId={arg1} sectionId={arg2} /></Suspense>}
-            {page === "backtesting" && <Suspense fallback={<Loading label="Loading historical research" />}>
-              <ResearchDashboard section={arg1} focus={arg2} dark={dark} />
-            </Suspense>}
-            {page === "research-lab" && <Suspense fallback={<Loading label="Loading Research Lab" />}>
-              <ResearchLab section={arg1} focus={arg2} dark={dark} />
-            </Suspense>}
           </>}
+          {research && <Suspense fallback={<Loading label="Loading research workspace" />}>
+            <ResearchWorkspace {...research} dark={dark} />
+          </Suspense>}
         </main>
         <footer className="app-footer"><span><Radar size={14} /> Range Radar</span><span>Local research · Hypothetical trade scenarios</span></footer>
       </div>

@@ -8,12 +8,22 @@ import { routeTo, themeChoices, type Member, type Theme } from "@/lib/radar"
 
 const pages = [
   ["overview", "Overview"], ["scanner", "Market Scanner"], ["stock", "Stock Analysis"],
-  ["watchlist", "Watchlist"], ["simulator", "Trade Simulator"], ["learn", "Learn"], ["backtesting", "Backtesting"], ["research-lab", "Research Lab"],
+  ["watchlist", "Watchlist"], ["simulator", "Trade Simulator"], ["learn", "Learn"], ["research", "Research"],
 ] as const
 
 export function Navigation({ page, members, theme, setTheme, dark, symbol }: {
   page: string; members: Member[]; theme: Theme; setTheme: (theme: Theme) => void; dark: boolean; symbol: string
 }) {
+  const navigation = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const nav = navigation.current
+    const selected = nav?.querySelector('[aria-current="page"]')
+    if (!nav || !selected) return
+    const viewport = nav.getBoundingClientRect()
+    const link = selected.getBoundingClientRect()
+    if (link.left < viewport.left) nav.scrollLeft += link.left - viewport.left
+    if (link.right > viewport.right) nav.scrollLeft += link.right - viewport.right
+  }, [page])
   return <header className="app-header">
     <div className="header-top">
       <a className="brand" href={routeTo("scanner")} aria-label="Range Radar scanner"><span><Radar size={24} color="#10b981" strokeWidth={1.7} aria-hidden="true" /></span>Range Radar</a>
@@ -29,7 +39,7 @@ export function Navigation({ page, members, theme, setTheme, dark, symbol }: {
         </DropdownMenu>
       </div>
     </div>
-    <nav className="app-nav" aria-label="Main navigation">
+    <nav ref={navigation} className="app-nav" aria-label="Main navigation">
       {pages.map(([id, label]) => <a key={id} href={id === "stock" && symbol ? routeTo(id, symbol) : routeTo(id)}
         aria-current={page === id ? "page" : undefined}>{label}</a>)}
     </nav>

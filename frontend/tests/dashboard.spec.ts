@@ -130,8 +130,8 @@ test("navigation, contextual docs, and theme controls work", async ({ page }) =>
   await page.getByRole("link", { name: "Read in Learn" }).click()
   await expect(page.getByRole("heading", { name: "Range quality", exact: true })).toBeVisible()
   await expect(page).toHaveURL(/learn\/glossary\/range-quality/)
-  await page.getByRole("link", { name: "Backtesting", exact: true }).click()
-  await expect(page.getByRole("heading", { name: "Research overview" })).toBeVisible()
+  await page.getByRole("link", { name: "Research", exact: true }).click()
+  await expect(page.getByRole("heading", { name: "Research", exact: true })).toBeVisible()
 })
 
 test("overview counts open the scanner filtered to matching statuses", async ({ page }) => {

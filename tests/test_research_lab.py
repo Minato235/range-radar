@@ -57,6 +57,15 @@ def seed_research_lab(root):
     save_csv(root, "range-integrity-configurations.csv", ("formation", "cap", "arm", "scored_trades", "win_rate"), [
         (60, 5, "baseline", 3, ""), (60, 5, "support_recovery", 2, ".50"), (40, 5, "baseline", 1, ".25"),
     ])
+    save_csv(root, "range-integrity-by-year.csv", (
+        "signal_year", "formation", "arm", "cap", "scenario", "execution", "signals", "fills",
+        "scored_trades", "win_rate", "net_expectancy", "average_realized_r", "profit_factor",
+    ), [(2016, 60, "baseline", 5, "baseline", "opening", 5, 3, 2, .5, .25, .125, 2)])
+    save_csv(root, "range-integrity-trades.csv", (
+        "formation", "arm", "cap", "scenario", "execution", "signal", "net_pnl",
+    ), [(60, "baseline", 5, "baseline", "opening", "2016-04-04", 1),
+        (60, "baseline", 5, "baseline", "opening", "2016-04-05", -.5),
+        (40, "baseline", 5, "baseline", "opening", "2016-04-04", 99)])
     (root / "range-integrity-report.md").write_text("## Saved study report\n\nRecorded synthetic fixture.", encoding="utf-8")
     (root / "range-integrity-review.html").write_text("<!doctype html><title>Saved chart fixture</title>", encoding="utf-8")
 
@@ -83,6 +92,23 @@ class ResearchLabTests(unittest.TestCase):
         self.assertEqual(sum(int(row["observed_minutes"]) for row in audit["coverage"]), 1791)
         (self.artifacts / "alpaca-intraday-archive/stage-1-symbol-year.csv").unlink()
         self.assertEqual(self.client.get("/api/research-lab/integrity").json(), {"available": False})
+
+    def test_workspace_annual_reconciles_distinct_source_scopes_without_holdout(self):
+        catalog = self.client.get("/api/research-lab/workspace").json()
+        phase = next(phase for phase in catalog["phases"] if phase["id"] == "3.4A.2")
+        self.assertEqual((phase["strategy"], phase["annual_source"]), ("range_bounce", "range-integrity-by-year.csv"))
+        endpoint = "/api/research-lab/annual/3.4A.2"
+        response = self.client.get(endpoint, params={"year": 2016}).json()
+        self.assertEqual(response["trade_source"], "range-integrity-trades.csv")
+        self.assertEqual([response["metrics"][key] for key in ("signals", "wins", "losses", "unresolved")], [5, 1, 1, 1])
+        self.assertIsNone(response["metrics"]["mean_holding_sessions"])
+        self.assertIsNone(self.client.get(endpoint, params={"year": 2017}).json()["metrics"])
+        self.assertEqual(self.client.get(endpoint, params={"year": 2023}).status_code, 422)
+        (self.artifacts / "range-integrity-trades.csv").unlink()
+        annual = self.client.get(endpoint, params={"year": 2016}).json()
+        self.assertIsNone(annual["trade_source"])
+        self.assertEqual(annual["metrics"]["win_rate"], .5)
+        self.assertNotIn("wins", annual["metrics"])
 
     def test_table_preserves_undefined_metrics_and_filters_paginate(self):
         endpoint = "/api/research-lab/table/range-integrity-configurations.csv"

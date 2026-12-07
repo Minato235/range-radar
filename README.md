@@ -28,7 +28,7 @@ Theme, scan filters, status visibility, setup settings, chart overlays, and divi
 
 ## Historical research dashboard
 
-Open [Backtesting](http://localhost:8000/#/backtesting) for the saved training studies, strategy comparisons, configuration and trade explorers, diagnostic charts, reliability checks and research journal. This section is read-only. With a clean checkout, it opens with reproduction instructions and the rest of the application is available.
+Open [Research](http://localhost:8000/#/research) for the current objective, data readiness, experiment catalog, annual results, trade explorer and journal. The workspace is read-only and can display documented findings with an empty artifacts directory. Saved studies and charts appear when their local artifacts are available.
 
 If you already have the locally saved research reports and ledgers, publish the dashboard index from the project root:
 
@@ -40,7 +40,7 @@ The index is stored in `artifacts/research-dashboard.sqlite3`. Refresh the dashb
 
 ## Phase 4 research
 
-Open **Research Lab** for dynamic stock selection, strategy comparisons, annual results, trade review and data integrity. Backtesting also links to the approved annual results. The [draft protocol](docs/phase4_protocol.md), [data-readiness audit and acquisition plan](docs/phase4_data_readiness.md), and [versioned publication format](docs/phase4_publication.md) describe the new workflow. The 2016 scored pilot awaits approval, and the 2023–2025 holdout remains locked.
+Use **Research → Data** for dynamic stock eligibility and the SIP integrity audit. In **Results**, select Historical research for earlier fixed-horizon studies or Phase 4 dynamic selection for approved receipts. The 2016 scored pilot is blocked by unresolved data gates and requires approval. The 2023–2025 holdout remains locked. [Draft protocol](docs/phase4_protocol.md) · [Data-readiness audit](docs/phase4_data_readiness.md) · [Publication format](docs/phase4_publication.md)
 
 ## Streamlit fallback
 

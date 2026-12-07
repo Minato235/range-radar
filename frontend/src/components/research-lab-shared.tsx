@@ -12,7 +12,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from ".
 import { int, routeTo, type Figure } from "@/lib/radar"
 import { artifactUrl, number, statusLabels, tableKey, useLab, type Row, type Status, type TableData } from "@/lib/research-lab"
 
-export const labTo = (section: string, ...args: string[]) => routeTo("research-lab", section, ...args)
+export { labLink as labTo } from "@/lib/research-workspace"
 export const human = (value: string) => value.replaceAll("_", " ").replace(/^./, first => first.toUpperCase())
 export const count = (value: number | null | undefined) => value == null ? "—" : int.format(value)
 export const percent = (value: number | null, digits = 1) => value == null ? "—" : (value * 100).toFixed(digits) + "%"

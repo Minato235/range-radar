@@ -6,7 +6,7 @@ import json
 import logging
 from pathlib import Path
 import sqlite3
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException, Query
 
@@ -126,6 +126,9 @@ def research_router(path):
         formation: Annotated[int | None, Query(ge=1, le=100)] = None,
         cap: Annotated[int | None, Query(ge=1, le=30)] = None,
         start: date | None = None, end: date | None = None,
+        search: Annotated[str, Query(max_length=100)] = "",
+        sort: Literal["signal", "symbol", "outcome", "realized_r"] = "signal",
+        direction: Literal["asc", "desc"] = "desc",
         page: Annotated[int, Query(ge=1, le=100_000)] = 1,
         size: Annotated[int, Query(ge=1, le=50)] = 25,
     ):
@@ -138,13 +141,17 @@ def research_router(path):
             ("signal >= ?", start and start.isoformat()), ("signal <= ?", end and end.isoformat()),
         )
         active = [(sql, value) for sql, value in pairs if value]
+        if search.strip():
+            active.append(("instr(lower(symbol || ' ' || signal || ' ' || outcome || ' ' || replace(coalesce(reason, ''), '_', ' ')), ?) > 0",
+                           search.strip().lower().replace("_", " ")))
         predicate = " WHERE " + " AND ".join(sql for sql, _ in active) if active else ""
         values = [value for _, value in active]
+        order = {"realized_r": "CAST(json_extract(value, '$.realized_r') AS REAL)"}.get(sort, sort)
         try:
             with research_db(path) as db:
                 total = db.execute("SELECT count(*) FROM trades" + predicate, values).fetchone()[0]
                 rows = db.execute(
-                    "SELECT id,value FROM trades" + predicate + " ORDER BY signal DESC,id DESC LIMIT ? OFFSET ?",
+                    f"SELECT id,value FROM trades{predicate} ORDER BY {order} {direction} NULLS LAST,signal DESC,id DESC LIMIT ? OFFSET ?",
                     [*values, size, (page - 1) * size],
                 )
                 return {"total": total, "page": page, "size": size, "rows": [{"id": key, **json.loads(value)} for key, value in rows]}

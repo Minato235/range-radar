@@ -1,29 +1,21 @@
-import { ArrowRight, BookOpen, CalendarDays, ChartCandlestick, ClipboardCheck, FlaskConical, Layers3, Search, ShieldAlert } from "lucide-react"
+import { historicalLink as researchTo } from "@/lib/research-workspace"
+import { ArrowRight, BookOpen, Search } from "lucide-react"
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react"
 import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
 import { FigureChart } from "./chart"
 import { ReportSummary, ReportTable, type TreeNode } from "./report-view"
-import { Phase4Research } from "./phase4-research"
 import { Empty, Fold, Help, Loading, Notice } from "./shared"
-import { Badge } from "./ui/badge"
 import { Button } from "./ui/button"
 import { Card } from "./ui/card"
 import { Input } from "./ui/input"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./ui/table"
-import { errorMessage, fixed, int, money, request, routeTo } from "@/lib/radar"
+import { errorMessage, fixed, int, money, request, routeTo, usePreference } from "@/lib/radar"
 import {
   caps, costs, executionPolicies, formations, label, outcomes, strategies, studies, studyCurrency,
   type Concentration, type Configuration, type Coverage, type Distinct, type FigureResult,
   type Paired, type Sample, type StudyTrade, type Summary, type TradePage, type Verification,
 } from "@/lib/research"
-
-const sections = [
-  ["overview", "Overview", FlaskConical], ["strategies", "Strategies", Layers3],
-  ["configurations", "Configurations", ClipboardCheck], ["trades", "Trades", Search],
-  ["visual", "Visual review", ChartCandlestick], ["risk", "Risk & reliability", ShieldAlert], ["journal", "Journal", BookOpen],
-  ["annual", "Annual Results", CalendarDays],
-] as const
 
 const count = (value: number | null | undefined) => value == null ? "—" : int.format(value)
 const pct = (value: number | null | undefined) => value == null ? "—" : fixed(value * 100, 1) + "%"
@@ -36,13 +28,12 @@ const studyStrategies = (study: string): Record<string, string> => study === "or
   : { support_bounce: strategies.support_bounce }
 const sign = (value: number | null | undefined) => value == null || value === 0 ? "" : value > 0 ? "positive" : "negative"
 const reasonLabel = (value: string | null) => label({}, value)
-const researchTo = (id: string, ...args: string[]) => routeTo("backtesting", id, ...args)
 const kb = (section: string) => routeTo("learn", "research", section)
 const documented = "research-dashboard"
 const core = (row: Configuration) => row.formation === 60 && row.cap === 5 && row.cost === "baseline"
 const configKey = (row: Configuration) => [row.study, row.strategy, row.formation, row.cap, row.execution, row.cost].join(":")
 
-function useResearch<T>(key: string | null) {
+export function useResearch<T>(key: string | null) {
   const [state, setState] = useState<{ key: string; value?: T; error?: string }>()
   useEffect(() => {
     if (key === null) return
@@ -105,34 +96,30 @@ function Modeled({ row }: { row: Configuration }) {
 }
 const metrics = ["Signals", "Fills", "Skips", "Win rate", "Net per trade", "Mean R", "Profit factor"]
 
-export default function ResearchDashboard({ section, focus, dark }: { section?: string; focus?: string; dark: boolean }) {
+type TradeSearchSeed = { year: string; study: string; strategy: string; execution: string; stock: string; outcome: string }
+type SaveTradeFilters = (stock: string, outcome: string) => void
+
+export default function HistoricalResearch({ section, focus, seed, saveTradeFilters, dark }: {
+  section: string; focus?: string; seed?: TradeSearchSeed; saveTradeFilters?: SaveTradeFilters; dark: boolean
+}) {
   const status = useResearch<Summary>("")
   const summary = status.value
-  const current = sections.some(([name]) => name === section) ? section : "overview"
-  const annual = current === "annual"
-  return <section className="research">
-    <div className="page-heading research-page-heading">
-      <div><h1>Historical Research</h1><p>{annual ? "Published Phase 4 outcomes by year" : "Saved training studies and modeled trade outcomes"}</p></div>
-      <Badge variant="outline" className="research-training">{annual ? "Phase 4 · approved receipts" : "Exploratory · 2016–2020"}</Badge>
-    </div>
-    <nav className="research-nav" aria-label="Research sections">{sections.map(([id, name, Icon]) =>
-      <a key={id} href={researchTo(id)} aria-current={current === id ? "page" : undefined}><Icon size={15} aria-hidden />{name}</a>)}</nav>
-    {annual && <Phase4Research key={focus} view="annual" focus={focus} dark={dark} />}
-    {status.error && !annual && <Notice error>{status.error}</Notice>}
-    {status.pending && !annual && <Loading label="Loading research bundle" />}
-    {summary && !summary.available && !annual && current !== "journal" && <Card className="research-panel">
+  return <>
+    {status.error && <Notice error>{status.error}</Notice>}
+    {status.pending && <Loading label="Loading research bundle" />}
+    {summary && !summary.available && section !== "journal" && <Card className="research-panel">
       <Empty title="Local research artifacts unavailable">{summary.message} <a className="text-link" href={kb(documented)}>Reproduction instructions</a></Empty>
     </Card>}
-    {summary && current === "journal" && <Journal summary={summary} focus={focus} dark={dark} />}
+    {summary && section === "journal" && <Journal summary={summary} focus={focus} dark={dark} />}
     {summary?.available && <>
-      {current === "overview" && <Overview summary={summary} />}
-      {current === "strategies" && <Comparison summary={summary} />}
-      {current === "configurations" && <Explorer summary={summary} />}
-      {current === "trades" && <Trades summary={summary} dark={dark} />}
-      {current === "visual" && <Visual focus={focus} dark={dark} />}
-      {current === "risk" && <Risk summary={summary} />}
+      {section === "reference" && <Overview summary={summary} />}
+      {section === "comparison" && <Comparison summary={summary} />}
+      {section === "configurations" && <Explorer summary={summary} />}
+      {section === "trades" && <Trades summary={summary} seed={seed} saveTradeFilters={saveTradeFilters} dark={dark} />}
+      {section === "visual" && <Visual focus={focus} dark={dark} />}
+      {section === "risk" && <Risk summary={summary} />}
     </>}
-  </section>
+  </>
 }
 
 function Overview({ summary }: { summary: Summary }) {
@@ -226,55 +213,82 @@ function Explorer({ summary }: { summary: Summary }) {
   </>
 }
 
-const initialSearch = { study: "expanded", strategy: "", symbol: "", outcome: "", reason: "", start: "", end: "",
+const initialSearch = { search: "", study: "expanded", strategy: "", symbol: "", outcome: "", reason: "", start: "", end: "",
   formation: "60", cap: "5", execution: "opening", cost: "baseline" }
 
-function Trades({ summary, dark }: { summary: Summary; dark: boolean }) {
-  const [form, setForm] = useState(initialSearch)
-  const [query, setQuery] = useState(initialSearch)
+function Trades({ summary, seed, saveTradeFilters, dark }: {
+  summary: Summary; seed?: TradeSearchSeed; saveTradeFilters?: SaveTradeFilters; dark: boolean
+}) {
+  const [saved, setSaved] = usePreference("historical-trade-filters", initialSearch)
+  const initial = seed ? {
+    ...initialSearch, study: seed.study, strategy: seed.strategy, execution: seed.outcome === "rejected" ? "" : seed.execution,
+    symbol: seed.stock, outcome: seed.outcome, start: seed.year + "-01-01", end: seed.year + "-12-31",
+    ...(seed.outcome === "rejected" ? { cap: "", cost: "" } : {}),
+  } : saved
+  const [form, setForm] = useState(initial)
+  const [query, setQuery] = useState(initial)
+  const [sort, setSort] = useState({ sort: "signal", direction: "desc" })
   const [page, setPage] = useState(1)
   const [selected, setSelected] = useState<StudyTrade | null>(null)
   const detail = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (selected) detail.current?.focus()
   }, [selected])
-  const args = new URLSearchParams({ ...Object.fromEntries(Object.entries(query).filter(([, value]) => value)), page: String(page) })
+  const args = new URLSearchParams({ ...Object.fromEntries(Object.entries(query).filter(([, value]) => value)), page: String(page), ...sort })
   const result = useResearch<TradePage>("/trades?" + args.toString())
   const chart = useResearch<FigureResult>(selected ? "/trades/" + selected.id + "/chart" : null)
   const set = (key: keyof typeof form, value: string) => setForm(previous => ({ ...previous, [key]: value }))
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    setSelected(null); setPage(1); setQuery({ ...form, symbol: form.symbol.trim().toUpperCase() })
+    const filters = { ...form, symbol: form.symbol.trim().toUpperCase() }
+    setSelected(null); setPage(1); setQuery(filters)
+    if (seed) saveTradeFilters?.(filters.symbol, filters.outcome)
+    else setSaved(filters)
   }
   function filterOutcome(value: string) {
-    setForm(previous => value === "rejected"
-      ? { ...previous, outcome: value, cap: "", execution: "", cost: "", study: "" }
-      : { ...previous, outcome: value })
+    setForm(previous => {
+      if (value === "rejected") return { ...previous, outcome: value, cap: "", execution: "", cost: "", study: seed?.study ?? "" }
+      if (seed && previous.outcome === "rejected") return { ...previous, outcome: value, execution: seed.execution, cap: initialSearch.cap, cost: initialSearch.cost }
+      return { ...previous, outcome: value }
+    })
+  }
+  function changeSort(value: string) {
+    const [field, direction] = value.split(":")
+    setSort({ sort: field, direction })
+    setPage(1)
   }
   return <>
-    <Heading subtitle="Rows represent a saved configuration occurrence. Date filters apply to signal dates.">Historical trade explorer</Heading>
+    {seed ? <p className="research-note">Rows represent saved configuration occurrences in the selected signal year.</p> :
+      <Heading subtitle="Rows represent a saved configuration occurrence. Date filters apply to signal dates.">Historical trade explorer</Heading>}
     <form className="research-trade-form" onSubmit={submit}>
       <div className="research-filters">
+        <label className="research-field"><span>Search records</span><Input value={form.search} maxLength={100} placeholder="Symbol, date or reason" onChange={event => set("search", event.target.value)} /></label>
         <label className="research-field"><span>Symbol</span><Input value={form.symbol} placeholder="e.g. BMY" maxLength={16} onChange={event => set("symbol", event.target.value)} /></label>
-        <Select title="Study universe" options={studies} value={form.study} change={value => set("study", value)} all="All studies" />
-        <Select title="Strategy" options={strategies} value={form.strategy} change={value => set("strategy", value)} all="All strategies" />
+        {!seed && <><Select title="Study universe" options={studies} value={form.study} change={value => set("study", value)} all="All studies" />
+          <Select title="Strategy" options={strategies} value={form.strategy} change={value => set("strategy", value)} all="All strategies" /></>}
         <Select title="Outcome" options={outcomes} value={form.outcome} change={filterOutcome} all="All outcomes" />
         <Select title="Exit or rejection reason" options={Object.fromEntries((summary.reasons ?? []).map(reason => [reason, reasonLabel(reason)]))}
           value={form.reason} change={value => set("reason", value)} all="All reasons" />
-        <label className="research-field"><span>Signal start date</span><Input type="date" value={form.start} onChange={event => set("start", event.target.value)} /></label>
-        <label className="research-field"><span>Signal end date</span><Input type="date" value={form.end} onChange={event => set("end", event.target.value)} /></label>
+        {!seed && <><label className="research-field"><span>Signal start date</span><Input type="date" value={form.start} onChange={event => set("start", event.target.value)} /></label>
+          <label className="research-field"><span>Signal end date</span><Input type="date" value={form.end} onChange={event => set("end", event.target.value)} /></label></>}
       </div>
       <Fold title="Configuration filters"><div className="research-filters">
         <NumberSelect title="Formation" values={formations} value={form.formation} change={value => set("formation", value)} all="All formations" />
         <NumberSelect title="Holding cap" values={caps} value={form.cap} change={value => set("cap", value)} all="All caps" />
-        <Select title="Execution policy" options={executionPolicies} value={form.execution} change={value => set("execution", value)} all="All execution policies" />
+        {!seed && <Select title="Execution policy" options={executionPolicies} value={form.execution} change={value => set("execution", value)} all="All execution policies" />}
         <Select title="Transaction costs" options={costs} value={form.cost} change={value => set("cost", value)} all="All costs" />
       </div></Fold>
       <div className="research-actions"><Button type="submit" size="sm"><Search size={14} /> Search records</Button>
         <Button size="sm" type="button" variant="outline" onClick={() => {
-          setForm(initialSearch); setQuery(initialSearch); setPage(1); setSelected(null)
+          const reset = seed ? { ...initial, symbol: "", outcome: "", execution: seed.execution, cap: initialSearch.cap, cost: initialSearch.cost } : initialSearch
+          setForm(reset); setQuery(reset); setPage(1); setSelected(null)
+          if (seed) saveTradeFilters?.("", "")
+          else setSaved(initialSearch)
         }}>Reset</Button></div>
     </form>
+    <div className="research-filters"><Select title="Sort trades by" value={sort.sort + ":" + sort.direction} change={changeSort}
+      options={{ "signal:desc": "Newest signal first", "signal:asc": "Oldest signal first", "symbol:asc": "Symbol A–Z",
+        "outcome:asc": "Outcome", "realized_r:desc": "Highest realized R first", "realized_r:asc": "Lowest realized R first" }} /></div>
     {result.error && <Notice error>{result.error}</Notice>}
     {result.pending && <Loading label="Searching saved trade records" />}
     {query.outcome === "rejected" && <p className="research-note">Candidate-level rejections are available for the original studies. The expanded ledger saved eligible signals and execution decisions.</p>}
@@ -299,6 +313,11 @@ function Trades({ summary, dark }: { summary: Summary; dark: boolean }) {
       <Heading>{selected.symbol} · {selected.signal}</Heading>
       <p className="research-note">{label(strategies, selected.strategy)} · {label(outcomes, selected.outcome)} · {label(executionPolicies, selected.execution)} · entry {selected.entry_date ?? "—"} · exit {selected.exit_date ?? "—"}</p>
       {selected.reason && <p className="research-note">{reasonLabel(selected.reason)}{selected.detail ? " · " + selected.detail : ""}</p>}
+      <div className="research-chart-facts">
+        <span>Entry <b>{usd(selected.entry, selected.study)}</b></span><span>Stop-loss <b>{usd(selected.stop, selected.study)}</b></span>
+        <span>Target <b>{usd(selected.target, selected.study)}</b></span><span>Exit <b>{usd(selected.exit, selected.study)}</b></span>
+        <span>Realized R <b>{realized(selected.realized_r)}</b></span>
+      </div>
       <div className="research-chart-facts">
         <span>Entry band <b>{usd(selected.entry_low, selected.study)} to {usd(selected.entry_high, selected.study)}</b></span>
         <span>Scheduled session <b>{selected.scheduled ?? "—"}</b></span>

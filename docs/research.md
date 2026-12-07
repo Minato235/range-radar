@@ -16,7 +16,7 @@ A dense cluster of touches may be sensitive to the chosen lookback, pivot spacin
 
 ## Research dashboard
 
-The Backtesting tab presents the approved 2016–2020 training studies. A reliable statistical trading edge has not been established. The original cohort was small, unavailable and delisted symbols limit the expanded sample, daily prices leave some limit fills ambiguous, and transaction costs materially affect results. The tab compares individual trade statistics without a shared-capital portfolio or validation and holdout results.
+Research presents the earlier fixed-horizon studies, the separate 2021–2022 validation and exploratory regime research, and any approved Phase 4 receipts. The Results workspace preserves each period and accounting basis, including signal-year summaries for selected historical studies. A reliable statistical trading edge has not been established. The original cohort was small, unavailable and delisted symbols limit the expanded sample, daily prices leave some limit fills ambiguous, and transaction costs materially affect results. The 2023–2025 final holdout remains locked.
 
 The read-only dashboard uses saved outputs. If the approved manifests, tapes, ledgers and reports already exist locally, run only the publication step. It can publish a partial set of reports and configurations. The scanner and Learn run with an empty research directory. Individual trade charts also need the original, digest-matched price tape. The 20 diagnostic figures are imported with their saved overlays.
 
